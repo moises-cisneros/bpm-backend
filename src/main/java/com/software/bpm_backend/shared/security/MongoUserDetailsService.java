@@ -1,0 +1,39 @@
+package com.software.bpm_backend.shared.security;
+
+import com.software.bpm_backend.workflow.domain.model.SystemUser;
+import com.software.bpm_backend.workflow.infrastructure.persistence.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+/**
+ * Implementación de UserDetailsService que carga el usuario desde MongoDB.
+ * Necesario para que JwtAuthenticationFilter pueda verificar el token
+ * contra el usuario almacenado.
+ *
+ * AGENTS.md §2.1: inyección por constructor con @RequiredArgsConstructor.
+ */
+@Service
+@RequiredArgsConstructor
+public class MongoUserDetailsService implements UserDetailsService {
+
+    private final UserRepository userRepository;
+
+    @Override
+    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
+        SystemUser user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado: " + email));
+
+        return User.builder()
+                .username(user.getEmail())
+                .password(user.getPassword())
+                .authorities(List.of(new SimpleGrantedAuthority(user.getRole().name())))
+                .build();
+    }
+}

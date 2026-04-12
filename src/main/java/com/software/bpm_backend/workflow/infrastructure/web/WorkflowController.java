@@ -1,0 +1,95 @@
+package com.software.bpm_backend.workflow.infrastructure.web;
+
+import com.software.bpm_backend.shared.security.JwtService;
+import com.software.bpm_backend.workflow.application.dto.AvailableTaskResponse;
+import com.software.bpm_backend.workflow.application.dto.ClaimTaskResponse;
+import com.software.bpm_backend.workflow.application.usecase.ClaimTaskUseCase;
+import com.software.bpm_backend.workflow.application.usecase.GetAvailableTasksUseCase;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/**
+ * Controller de operaciones de tareas/workflow.
+ *
+ * GET  /api/v1/tasks/available      — Tablero Pull del funcionario (ARCHITECTURE §2.3).
+ * POST /api/v1/tasks/{taskId}/claim — Auto-asignación atómica (ARCHITECTURE §3.4).
+ *
+ * Ambos requieren rol ROLE_FUNCIONARIO o ROLE_ADMIN.
+ *
+ * AGENTS.md §2.1: inyección por constructor con @RequiredArgsConstructor.
+ * CLAUDE.md §4: retorna DTO, no el documento @Document.
+ */
+@RestController
+@RequestMapping("/api/v1/tasks")
+@RequiredArgsConstructor
+public class WorkflowController {
+
+    private final ClaimTaskUseCase claimTaskUseCase;
+    private final GetAvailableTasksUseCase getAvailableTasksUseCase;
+    private final JwtService jwtService;
+
+    /**
+     * Obtiene las tareas AVAILABLE para el departamento del funcionario autenticado.
+     *
+     * El departmentName se extrae del JWT — el cliente NO envía departmentName.
+     * Esto garantiza que un funcionario solo vea tareas de su departamento.
+     *
+     * @param authHeader  Header Authorization para extraer el claim departmentName del JWT
+     * @return lista de AvailableTaskResponse — vacía (200 con []) si no hay tareas
+     */
+    @GetMapping("/available")
+    @PreAuthorize("hasAnyRole('FUNCIONARIO', 'ADMIN')")
+    public ResponseEntity<List<AvailableTaskResponse>> getAvailableTasks(
+            @RequestHeader("Authorization") String authHeader) {
+
+        String token = authHeader.substring(7);
+
+        String departmentName = jwtService.extractClaim(
+                token, claims -> claims.get("departmentName", String.class));
+
+        List<AvailableTaskResponse> tasks = getAvailableTasksUseCase.execute(departmentName);
+
+        return ResponseEntity.ok(tasks);
+    }
+
+    /**
+     * Reclama atómicamente una tarea disponible para el funcionario autenticado.
+     *
+     * El departmentName del funcionario se extrae del JWT (claim embebido en el login).
+     * Esto evita que el cliente manipule el departamento en la petición.
+     *
+     * @param taskId      ID del TaskRecord embebido en ProcessInstance
+     * @param userDetails Principal extraído del SecurityContext por Spring Security
+     * @param authHeader  Header Authorization para extraer el claim departmentName del JWT
+     */
+    @PostMapping("/{taskId}/claim")
+    @PreAuthorize("hasAnyRole('FUNCIONARIO', 'ADMIN')")
+    public ResponseEntity<ClaimTaskResponse> claimTask(
+            @PathVariable String taskId,
+            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestHeader("Authorization") String authHeader) {
+
+        String token = authHeader.substring(7);
+
+        // Extraer departmentName del JWT — el cliente no puede manipularlo
+        String departmentName = jwtService.extractClaim(
+                token, claims -> claims.get("departmentName", String.class));
+
+        String assigneeId = userDetails.getUsername();
+
+        ClaimTaskResponse response = claimTaskUseCase.execute(taskId, assigneeId, departmentName);
+
+        return ResponseEntity.ok(response);
+    }
+}

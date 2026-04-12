@@ -1,0 +1,201 @@
+package com.software.bpm_backend.workflow.domain.statemachine;
+
+import com.software.bpm_backend.policy.domain.model.Edge;
+import com.software.bpm_backend.policy.domain.model.Node;
+import com.software.bpm_backend.policy.domain.model.NodeType;
+import com.software.bpm_backend.policy.domain.model.Policy;
+import com.software.bpm_backend.policy.domain.model.Prerequisites;
+import com.software.bpm_backend.policy.infrastructure.persistence.PolicyRepository;
+import com.software.bpm_backend.workflow.domain.model.InstanceStatus;
+import com.software.bpm_backend.workflow.domain.model.ProcessInstance;
+import com.software.bpm_backend.workflow.domain.model.TaskRecord;
+import com.software.bpm_backend.workflow.domain.model.TaskStatus;
+import com.software.bpm_backend.workflow.infrastructure.persistence.ProcessInstanceRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Máquina de estados del flujo BPM.
+ *
+ * Algoritmo al completar tarea (ARCHITECTURE §3.1):
+ * 1. Marcar TaskRecord como COMPLETED
+ * 2. Obtener aristas cuyo sourceNodeId == taskId
+ * 3. Evaluar condición de cada arista
+ * 4. Para cada nodo destino elegible: verificar prerrequisitos
+ * 5. Si prerrequisitos OK → pasar tarea a AVAILABLE y emitir WebSocket
+ * 6. Si todos los TaskRecord están COMPLETED/SKIPPED → cerrar instancia
+ *
+ * Manejo de ciclos (ARCHITECTURE §3.3): se crea un nuevo TaskRecord con nuevo id.
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class WorkflowStateMachine {
+
+    private final ProcessInstanceRepository instanceRepository;
+    private final PolicyRepository policyRepository;
+    private final ConditionEvaluator conditionEvaluator;
+    private final SimpMessagingTemplate messagingTemplate;
+
+    /**
+     * Completa una tarea y activa las siguientes según el grafo de la política.
+     *
+     * @param instanceId ID del ProcessInstance
+     * @param taskId     ID del TaskRecord a completar
+     * @param formData   Datos del formulario enviados por el funcionario
+     */
+    public void completeTask(String instanceId, String taskId, Map<String, Object> formData) {
+        ProcessInstance instance = instanceRepository.findById(instanceId)
+                .orElseThrow(() -> new IllegalArgumentException("Instancia no encontrada: " + instanceId));
+
+        Policy policy = policyRepository.findById(instance.getPolicyId())
+                .orElseThrow(() -> new IllegalArgumentException("Política no encontrada: " + instance.getPolicyId()));
+
+        List<TaskRecord> records = instance.getTaskRecords();
+
+        // Paso 1: Marcar la tarea actual como COMPLETED
+        TaskRecord currentTask = findTaskRecord(records, taskId)
+                .orElseThrow(() -> new IllegalArgumentException("TaskRecord no encontrado: " + taskId));
+
+        currentTask.setStatus(TaskStatus.COMPLETED);
+        currentTask.setFormData(formData);
+        currentTask.setCompletedAt(Instant.now());
+
+        // Paso 2 y 3: Obtener aristas salientes y evaluar condiciones
+        List<Edge> outgoingEdges = policy.getEdges().stream()
+                .filter(edge -> edge.getSourceNodeId().equals(currentTask.getNodeId()))
+                .filter(edge -> conditionEvaluator.evaluate(edge.getCondition(), formData))
+                .toList();
+
+        // Paso 4 y 5: Para cada nodo destino elegible, verificar prerrequisitos
+        for (Edge edge : outgoingEdges) {
+            String targetNodeId = edge.getTargetNodeId();
+
+            Node targetNode = findNode(policy.getNodes(), targetNodeId).orElse(null);
+            if (targetNode == null || targetNode.getType() == NodeType.SWIMLANE) {
+                continue;
+            }
+
+            if (prerequisitesMet(targetNode.getPrerequisites(), records)) {
+                activateOrResetTask(records, targetNode, instance.getPolicyId(), policy);
+            }
+        }
+
+        // Paso 6: Verificar si la instancia está completa
+        boolean allDone = records.stream().allMatch(r ->
+                r.getStatus() == TaskStatus.COMPLETED || r.getStatus() == TaskStatus.SKIPPED);
+
+        if (allDone) {
+            instance.setStatus(InstanceStatus.COMPLETED);
+            log.info("Instancia {} completada.", instanceId);
+        }
+
+        instanceRepository.save(instance);
+    }
+
+    // -------------------------------------------------------------------------
+    // Métodos privados de soporte
+    // -------------------------------------------------------------------------
+
+    private Optional<TaskRecord> findTaskRecord(List<TaskRecord> records, String taskId) {
+        return records.stream().filter(r -> r.getId().equals(taskId)).findFirst();
+    }
+
+    private Optional<Node> findNode(List<Node> nodes, String nodeId) {
+        return nodes.stream().filter(n -> n.getId().equals(nodeId)).findFirst();
+    }
+
+    /**
+     * Verifica si todos los prerrequisitos de un nodo se cumplen.
+     * mode=ALL → todos los nodeIds deben estar COMPLETED.
+     * mode=ANY → al menos uno debe estar COMPLETED.
+     */
+    private boolean prerequisitesMet(Prerequisites prerequisites, List<TaskRecord> records) {
+        if (prerequisites == null || prerequisites.getNodeIds() == null
+                || prerequisites.getNodeIds().isEmpty()) {
+            return true;
+        }
+
+        List<String> requiredNodeIds = prerequisites.getNodeIds();
+        String mode = prerequisites.getMode();
+
+        if ("ALL".equals(mode)) {
+            return requiredNodeIds.stream().allMatch(nodeId ->
+                    records.stream().anyMatch(r ->
+                            r.getNodeId().equals(nodeId) && r.getStatus() == TaskStatus.COMPLETED));
+        } else if ("ANY".equals(mode)) {
+            return requiredNodeIds.stream().anyMatch(nodeId ->
+                    records.stream().anyMatch(r ->
+                            r.getNodeId().equals(nodeId) && r.getStatus() == TaskStatus.COMPLETED));
+        }
+
+        return false;
+    }
+
+    /**
+     * Activa un TaskRecord existente o crea uno nuevo si ya hubo iteración previa
+     * (manejo de ciclos — ARCHITECTURE §3.3).
+     * Emite el evento WebSocket al canal del departamento.
+     */
+    private void activateOrResetTask(List<TaskRecord> records, Node targetNode,
+                                     String policyId, Policy policy) {
+        // Buscar el TaskRecord activo para este nodo (el más reciente no completado)
+        Optional<TaskRecord> existing = records.stream()
+                .filter(r -> r.getNodeId().equals(targetNode.getId())
+                        && r.getStatus() != TaskStatus.COMPLETED
+                        && r.getStatus() != TaskStatus.SKIPPED)
+                .findFirst();
+
+        TaskRecord taskToActivate;
+
+        if (existing.isPresent()) {
+            taskToActivate = existing.get();
+            taskToActivate.setStatus(TaskStatus.AVAILABLE);
+            taskToActivate.setStartedAt(Instant.now());
+        } else {
+            // Ciclo iterativo: crear nuevo TaskRecord con nuevo UUID
+            taskToActivate = TaskRecord.builder()
+                    .id(UUID.randomUUID().toString())
+                    .nodeId(targetNode.getId())
+                    .departmentName(resolveDepartmentName(targetNode, policy))
+                    .status(TaskStatus.AVAILABLE)
+                    .startedAt(Instant.now())
+                    .build();
+            records.add(taskToActivate);
+        }
+
+        log.info("Tarea {} disponible para departamento '{}'.",
+                taskToActivate.getId(), taskToActivate.getDepartmentName());
+
+        // Emitir evento WebSocket al canal del departamento (ARCHITECTURE §2.3)
+        String channel = "/topic/tickets/" + taskToActivate.getDepartmentName();
+        messagingTemplate.convertAndSend(channel, Map.of(
+                "taskId", taskToActivate.getId(),
+                "nodeId", taskToActivate.getNodeId(),
+                "departmentName", taskToActivate.getDepartmentName(),
+                "availableAt", Instant.now().toString()
+        ));
+    }
+
+    /**
+     * Resuelve el departmentName copiándolo desde el nodo Swimlane padre.
+     * Si el nodo no tiene padre, retorna el departamentName del propio nodo.
+     */
+    private String resolveDepartmentName(Node node, Policy policy) {
+        if (node.getParentId() == null) {
+            return node.getDepartmentName() != null ? node.getDepartmentName() : "Sin departamento";
+        }
+
+        return findNode(policy.getNodes(), node.getParentId())
+                .map(Node::getDepartmentName)
+                .orElse("Sin departamento");
+    }
+}
