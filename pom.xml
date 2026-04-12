@@ -71,6 +71,12 @@
 			<artifactId>spring-boot-starter-websocket</artifactId>
 		</dependency>
 
+		<!-- WebFlux (WebClient) — proxy hacia microservicio FastAPI -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webflux</artifactId>
+		</dependency>
+
 		<!-- JWT (JJWT 0.12.x) -->
 		<dependency>
 			<groupId>io.jsonwebtoken</groupId>

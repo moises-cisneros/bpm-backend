@@ -1,5 +1,7 @@
 package com.software.bpm_backend.shared.web.advice;
 
+import com.software.bpm_backend.ai.exception.AiProxyAccessDeniedException;
+import com.software.bpm_backend.ai.exception.AiServiceException;
 import com.software.bpm_backend.policy.domain.exception.PolicyNotEditableException;
 import com.software.bpm_backend.policy.domain.exception.PolicyNotFoundException;
 import com.software.bpm_backend.workflow.domain.exception.TaskAlreadyClaimedException;
@@ -98,6 +100,23 @@ public class GlobalExceptionHandler {
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(
                 HttpStatus.UNAUTHORIZED, "Credenciales inválidas o token expirado.");
         detail.setType(URI.create("/errors/unauthorized"));
+        detail.setProperty("timestamp", Instant.now());
+        return detail;
+    }
+
+    @ExceptionHandler(AiProxyAccessDeniedException.class)
+    public ProblemDetail handleAiProxyAccessDenied(AiProxyAccessDeniedException ex) {
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        detail.setType(URI.create("/errors/ai-access-denied"));
+        detail.setProperty("timestamp", Instant.now());
+        return detail;
+    }
+
+    @ExceptionHandler(AiServiceException.class)
+    public ProblemDetail handleAiServiceException(AiServiceException ex) {
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_GATEWAY, ex.getMessage());
+        detail.setType(URI.create("/errors/ai-service-unavailable"));
         detail.setProperty("timestamp", Instant.now());
         return detail;
     }
