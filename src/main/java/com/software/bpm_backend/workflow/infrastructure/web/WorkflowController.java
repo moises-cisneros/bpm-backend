@@ -3,16 +3,22 @@ package com.software.bpm_backend.workflow.infrastructure.web;
 import com.software.bpm_backend.shared.security.JwtService;
 import com.software.bpm_backend.workflow.application.dto.AvailableTaskResponse;
 import com.software.bpm_backend.workflow.application.dto.ClaimTaskResponse;
+import com.software.bpm_backend.workflow.application.dto.CompleteTaskRequest;
+import com.software.bpm_backend.workflow.application.dto.CompleteTaskResponse;
 import com.software.bpm_backend.workflow.application.usecase.ClaimTaskUseCase;
+import com.software.bpm_backend.workflow.application.usecase.CompleteTaskUseCase;
 import com.software.bpm_backend.workflow.application.usecase.GetAvailableTasksUseCase;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,10 +28,11 @@ import java.util.List;
 /**
  * Controller de operaciones de tareas/workflow.
  *
- * GET  /api/v1/tasks/available      — Tablero Pull del funcionario (ARCHITECTURE §2.3).
- * POST /api/v1/tasks/{taskId}/claim — Auto-asignación atómica (ARCHITECTURE §3.4).
+ * GET   /api/v1/tasks/available         — Tablero Pull del funcionario (ARCHITECTURE §2.3).
+ * POST  /api/v1/tasks/{taskId}/claim    — Auto-asignación atómica (ARCHITECTURE §3.4).
+ * PATCH /api/v1/tasks/{taskId}/complete — Completar tarea y avanzar el flujo (ARCHITECTURE §3.1).
  *
- * Ambos requieren rol ROLE_FUNCIONARIO o ROLE_ADMIN.
+ * Todos requieren rol ROLE_FUNCIONARIO o ROLE_ADMIN.
  *
  * AGENTS.md §2.1: inyección por constructor con @RequiredArgsConstructor.
  * CLAUDE.md §4: retorna DTO, no el documento @Document.
@@ -37,6 +44,7 @@ public class WorkflowController {
 
     private final ClaimTaskUseCase claimTaskUseCase;
     private final GetAvailableTasksUseCase getAvailableTasksUseCase;
+    private final CompleteTaskUseCase completeTaskUseCase;
     private final JwtService jwtService;
 
     /**
@@ -89,6 +97,30 @@ public class WorkflowController {
         String assigneeId = userDetails.getUsername();
 
         ClaimTaskResponse response = claimTaskUseCase.execute(taskId, assigneeId, departmentName);
+
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Completa una tarea IN_PROGRESS y avanza la máquina de estados.
+     *
+     * El funcionario envía el formData del formulario del nodo.
+     * La máquina de estados evalúa las condiciones de las aristas salientes,
+     * libera las siguientes tareas y emite eventos WebSocket.
+     *
+     * ARCHITECTURE §3.1 — Flujo al completar una tarea.
+     *
+     * @param taskId  UUID del TaskRecord en estado IN_PROGRESS
+     * @param request CompleteTaskRequest con formData (obligatorio, puede estar vacío {})
+     * @return CompleteTaskResponse con taskStatus=COMPLETED e instanceStatus actualizado
+     */
+    @PatchMapping("/{taskId}/complete")
+    @PreAuthorize("hasAnyRole('FUNCIONARIO', 'ADMIN')")
+    public ResponseEntity<CompleteTaskResponse> completeTask(
+            @PathVariable String taskId,
+            @Valid @RequestBody CompleteTaskRequest request) {
+
+        CompleteTaskResponse response = completeTaskUseCase.execute(taskId, request.getFormData());
 
         return ResponseEntity.ok(response);
     }

@@ -1,0 +1,26 @@
+package com.software.bpm_backend.policy.application.dto;
+
+import com.software.bpm_backend.policy.domain.model.Edge;
+import com.software.bpm_backend.policy.domain.model.Node;
+import jakarta.validation.constraints.NotNull;
+import lombok.Data;
+
+import java.util.List;
+
+/**
+ * DTO de entrada para el mensaje STOMP en /app/diagram/{policyId}/update.
+ * Contiene el grafo completo (snapshot) que el admin desea persistir y
+ * difundir a todos los colaboradores.
+ *
+ * CLAUDE.md §4: Todo DTO de entrada usa jakarta.validation.
+ * Se usa @Data porque es un DTO de entrada simple, no un @Document.
+ */
+@Data
+public class DiagramUpdateRequest {
+
+    @NotNull(message = "nodes no puede ser nulo")
+    private List<Node> nodes;
+
+    @NotNull(message = "edges no puede ser nulo")
+    private List<Edge> edges;
+}

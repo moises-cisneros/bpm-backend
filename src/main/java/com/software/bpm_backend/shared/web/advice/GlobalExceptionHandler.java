@@ -1,7 +1,10 @@
 package com.software.bpm_backend.shared.web.advice;
 
+import com.software.bpm_backend.policy.domain.exception.PolicyNotEditableException;
+import com.software.bpm_backend.policy.domain.exception.PolicyNotFoundException;
 import com.software.bpm_backend.workflow.domain.exception.TaskAlreadyClaimedException;
 import com.software.bpm_backend.workflow.domain.exception.TaskNotFoundException;
+import com.software.bpm_backend.workflow.domain.exception.TaskNotInProgressException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
@@ -35,10 +38,34 @@ public class GlobalExceptionHandler {
         return detail;
     }
 
+    @ExceptionHandler(PolicyNotFoundException.class)
+    public ProblemDetail handlePolicyNotFound(PolicyNotFoundException ex) {
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        detail.setType(URI.create("/errors/policy-not-found"));
+        detail.setProperty("timestamp", Instant.now());
+        return detail;
+    }
+
+    @ExceptionHandler(PolicyNotEditableException.class)
+    public ProblemDetail handlePolicyNotEditable(PolicyNotEditableException ex) {
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        detail.setType(URI.create("/errors/policy-not-editable"));
+        detail.setProperty("timestamp", Instant.now());
+        return detail;
+    }
+
     @ExceptionHandler(TaskAlreadyClaimedException.class)
     public ProblemDetail handleTaskAlreadyClaimed(TaskAlreadyClaimedException ex) {
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         detail.setType(URI.create("/errors/task-already-claimed"));
+        detail.setProperty("timestamp", Instant.now());
+        return detail;
+    }
+
+    @ExceptionHandler(TaskNotInProgressException.class)
+    public ProblemDetail handleTaskNotInProgress(TaskNotInProgressException ex) {
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        detail.setType(URI.create("/errors/task-not-in-progress"));
         detail.setProperty("timestamp", Instant.now());
         return detail;
     }
