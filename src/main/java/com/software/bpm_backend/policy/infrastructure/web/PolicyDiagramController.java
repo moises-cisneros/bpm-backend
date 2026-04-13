@@ -17,6 +17,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 
 import java.security.Principal;
+import java.util.List;
 
 /**
  * Controller STOMP para la edición colaborativa del diagrama.
@@ -69,6 +70,17 @@ public class PolicyDiagramController {
             throw new PolicyNotEditableException(policyId);
         }
 
+        // Escudo anti-sobreescritura: bloquear payload vacío accidental salvo clear-all explícito.
+        boolean incomingEmpty = isNullOrEmpty(request.getNodes()) && isNullOrEmpty(request.getEdges());
+        boolean persistedHasGraph = !isNullOrEmpty(policy.getNodes()) || !isNullOrEmpty(policy.getEdges());
+        boolean clearAllRequested = Boolean.TRUE.equals(request.getIsClearAll());
+        if (incomingEmpty && persistedHasGraph && !clearAllRequested) {
+            log.warn("Warning: Intentando sobreescribir un grafo existente con un payload vacío. " +
+                    "Actualización rechazada. policyId='{}', actor='{}'",
+                    policyId, principal.getName());
+            return;
+        }
+
         // 3. Persistir el grafo actualizado en MongoDB
         policy.setNodes(request.getNodes());
         policy.setEdges(request.getEdges());
@@ -86,4 +98,8 @@ public class PolicyDiagramController {
 
         messagingTemplate.convertAndSend("/topic/diagram/" + policyId, snapshot);
     }
+
+        private boolean isNullOrEmpty(List<?> value) {
+                return value == null || value.isEmpty();
+        }
 }

@@ -5,5 +5,6 @@ public enum NodeType {
     START,
     END,
     ACTION,
-    DECISION
+    DECISION,
+    PARALLEL
 }

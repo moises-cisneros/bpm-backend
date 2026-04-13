@@ -18,4 +18,8 @@ public interface ProcessInstanceRepository extends MongoRepository<ProcessInstan
     List<ProcessInstance> findByStatus(InstanceStatus status);
 
     List<ProcessInstance> findByPolicyId(String policyId);
+
+    long countByPolicyId(String policyId);
+
+    long countByPolicyIdAndStatus(String policyId, InstanceStatus status);
 }

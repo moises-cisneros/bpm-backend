@@ -2,6 +2,8 @@ package com.software.bpm_backend.shared.web.advice;
 
 import com.software.bpm_backend.ai.exception.AiProxyAccessDeniedException;
 import com.software.bpm_backend.ai.exception.AiServiceException;
+import com.software.bpm_backend.policy.domain.exception.PolicyDeleteNotAllowedException;
+import com.software.bpm_backend.policy.domain.exception.PolicyGraphValidationException;
 import com.software.bpm_backend.policy.domain.exception.PolicyNotEditableException;
 import com.software.bpm_backend.policy.domain.exception.PolicyNotFoundException;
 import com.software.bpm_backend.workflow.domain.exception.TaskAlreadyClaimedException;
@@ -53,6 +55,23 @@ public class GlobalExceptionHandler {
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         detail.setType(URI.create("/errors/policy-not-editable"));
         detail.setProperty("timestamp", Instant.now());
+        return detail;
+    }
+
+    @ExceptionHandler(PolicyDeleteNotAllowedException.class)
+    public ProblemDetail handlePolicyDeleteNotAllowed(PolicyDeleteNotAllowedException ex) {
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        detail.setType(URI.create("/errors/policy-delete-not-allowed"));
+        detail.setProperty("timestamp", Instant.now());
+        return detail;
+    }
+
+    @ExceptionHandler(PolicyGraphValidationException.class)
+    public ProblemDetail handlePolicyGraphValidation(PolicyGraphValidationException ex) {
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        detail.setType(URI.create("/errors/policy-graph-invalid"));
+        detail.setProperty("timestamp", Instant.now());
+        detail.setProperty("errors", ex.getErrors());
         return detail;
     }
 

@@ -35,6 +35,8 @@ public class Node {
 
     private String label;
 
+    private String description;
+
     /** Schema del formulario que debe completar el funcionario */
     private List<Object> formSchema;
 

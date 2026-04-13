@@ -1,0 +1,173 @@
+package com.software.bpm_backend.policy.application.usecase;
+
+import com.software.bpm_backend.policy.domain.model.Edge;
+import com.software.bpm_backend.policy.domain.model.Node;
+import com.software.bpm_backend.policy.domain.model.NodeCategory;
+import com.software.bpm_backend.policy.domain.model.NodeType;
+import com.software.bpm_backend.policy.domain.model.Policy;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@Service
+public class PolicyGraphValidatorService {
+
+    public List<String> validate(Policy policy) {
+        List<String> errors = new ArrayList<>();
+
+        List<Node> nodes = policy.getNodes() != null ? policy.getNodes() : List.of();
+        List<Edge> edges = policy.getEdges() != null ? policy.getEdges() : List.of();
+
+        if (nodes.isEmpty()) {
+            errors.add("El grafo debe contener al menos un nodo.");
+            return errors;
+        }
+
+        Map<String, Node> nodesById = new HashMap<>();
+        Set<String> duplicateIds = new HashSet<>();
+
+        for (Node node : nodes) {
+            if (node.getId() == null || node.getId().isBlank()) {
+                errors.add("Se detecto un nodo sin id.");
+                continue;
+            }
+            if (nodesById.putIfAbsent(node.getId(), node) != null) {
+                duplicateIds.add(node.getId());
+            }
+        }
+
+        for (String duplicateId : duplicateIds) {
+            errors.add("El id de nodo '" + duplicateId + "' esta duplicado.");
+        }
+
+        Set<String> swimlaneIds = nodesById.values().stream()
+                .filter(node -> resolveNodeType(node) == NodeType.SWIMLANE)
+                .map(Node::getId)
+                .collect(HashSet::new, HashSet::add, HashSet::addAll);
+
+        for (Node node : nodesById.values()) {
+            NodeType nodeType = resolveNodeType(node);
+            if (nodeType == NodeType.SWIMLANE) {
+                continue;
+            }
+
+            if (node.getParentId() == null || node.getParentId().isBlank()) {
+                errors.add("El nodo '" + node.getId() + "' debe tener parentId apuntando a un SWIMLANE.");
+                continue;
+            }
+
+            if (!swimlaneIds.contains(node.getParentId())) {
+                errors.add("El nodo '" + node.getId() + "' tiene parentId '" + node.getParentId()
+                        + "' que no corresponde a un nodo SWIMLANE valido.");
+            }
+        }
+
+        Map<String, Integer> inDegree = new HashMap<>();
+        Map<String, Integer> outDegree = new HashMap<>();
+        nodesById.keySet().forEach(nodeId -> {
+            inDegree.put(nodeId, 0);
+            outDegree.put(nodeId, 0);
+        });
+
+        for (Edge edge : edges) {
+            String source = edge.getSourceNodeId();
+            String target = edge.getTargetNodeId();
+
+            if (source == null || source.isBlank() || !nodesById.containsKey(source)) {
+                errors.add("El edge '" + edge.getId() + "' tiene sourceNodeId invalido: '" + source + "'.");
+            }
+            if (target == null || target.isBlank() || !nodesById.containsKey(target)) {
+                errors.add("El edge '" + edge.getId() + "' tiene targetNodeId invalido: '" + target + "'.");
+            }
+
+            if (source != null && nodesById.containsKey(source)) {
+                outDegree.computeIfPresent(source, (key, value) -> value + 1);
+            }
+            if (target != null && nodesById.containsKey(target)) {
+                inDegree.computeIfPresent(target, (key, value) -> value + 1);
+            }
+        }
+
+        int startCount = 0;
+        int endCount = 0;
+
+        for (Node node : nodesById.values()) {
+            String nodeId = node.getId();
+            int in = inDegree.getOrDefault(nodeId, 0);
+            int out = outDegree.getOrDefault(nodeId, 0);
+            NodeType nodeType = resolveNodeType(node);
+
+            if (nodeType == NodeType.START) {
+                startCount++;
+                if (in != 0 || out != 1) {
+                    errors.add("El nodo START '" + nodeId + "' debe tener in-degree=0 y out-degree=1.");
+                }
+                continue;
+            }
+
+            if (nodeType == NodeType.END) {
+                endCount++;
+                if (in != 1 || out != 0) {
+                    errors.add("El nodo END '" + nodeId + "' debe tener in-degree=1 y out-degree=0.");
+                }
+                continue;
+            }
+
+            if (nodeType == NodeType.DECISION) {
+                if (in != 1 || out != 2) {
+                    errors.add("El nodo DECISION '" + nodeId + "' debe tener in-degree=1 y out-degree=2.");
+                }
+                continue;
+            }
+
+            if (nodeType == NodeType.PARALLEL) {
+                if (in != 1 || out < 1) {
+                    errors.add("El nodo PARALLEL '" + nodeId + "' debe tener in-degree=1 y out-degree>=1.");
+                }
+                continue;
+            }
+
+            if (nodeType == NodeType.ACTION) {
+                if (in != 1 || out > 1) {
+                    errors.add("El nodo ACTION/estandar '" + nodeId + "' debe tener in-degree=1 y out-degree<=1.");
+                }
+            }
+        }
+
+        if (startCount != 1) {
+            errors.add("Debe existir exactamente 1 nodo START. Encontrados: " + startCount + ".");
+        }
+
+        if (endCount < 1) {
+            errors.add("Debe existir al menos 1 nodo END.");
+        }
+
+        return errors;
+    }
+
+    private NodeType resolveNodeType(Node node) {
+        if (node.getType() != null) {
+            return node.getType();
+        }
+
+        NodeCategory category = node.getCategory();
+        if (category != null) {
+            return switch (category) {
+                case SWIMLANE -> NodeType.SWIMLANE;
+                case START -> NodeType.START;
+                case END -> NodeType.END;
+                case DECISION -> NodeType.DECISION;
+                case PARALLEL -> NodeType.PARALLEL;
+                case ACTION -> NodeType.ACTION;
+            };
+        }
+
+        // Compatibilidad con nodos estandar sin type/category.
+        return NodeType.ACTION;
+    }
+}

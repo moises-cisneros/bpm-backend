@@ -1,0 +1,180 @@
+package com.software.bpm_backend.policy.application.usecase;
+
+import com.software.bpm_backend.policy.application.dto.CreatePolicyRequest;
+import com.software.bpm_backend.policy.application.dto.PolicyLifecycleStatus;
+import com.software.bpm_backend.policy.application.dto.PolicyListStatusFilter;
+import com.software.bpm_backend.policy.application.dto.PolicyMetricsResponse;
+import com.software.bpm_backend.policy.application.dto.PolicyPublishResponse;
+import com.software.bpm_backend.policy.application.dto.PolicySummaryResponse;
+import com.software.bpm_backend.policy.application.dto.UpdatePolicyMetadataRequest;
+import com.software.bpm_backend.policy.domain.exception.PolicyDeleteNotAllowedException;
+import com.software.bpm_backend.policy.domain.exception.PolicyGraphValidationException;
+import com.software.bpm_backend.policy.domain.exception.PolicyNotEditableException;
+import com.software.bpm_backend.policy.domain.exception.PolicyNotFoundException;
+import com.software.bpm_backend.policy.domain.model.Policy;
+import com.software.bpm_backend.policy.domain.model.PolicyStatus;
+import com.software.bpm_backend.policy.infrastructure.persistence.PolicyRepository;
+import com.software.bpm_backend.workflow.domain.model.InstanceStatus;
+import com.software.bpm_backend.workflow.infrastructure.persistence.ProcessInstanceRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class PolicyManagementService {
+
+    private final PolicyRepository policyRepository;
+    private final ProcessInstanceRepository processInstanceRepository;
+    private final PolicyGraphValidatorService policyGraphValidatorService;
+
+    public List<PolicySummaryResponse> listPolicies(String rawStatusFilter) {
+        PolicyListStatusFilter statusFilter = PolicyListStatusFilter.fromQuery(rawStatusFilter);
+
+        return policyRepository.findAll().stream()
+                .map(this::toSummary)
+                .filter(policy -> matchesFilter(policy, statusFilter))
+                .sorted(Comparator.comparing(PolicySummaryResponse::getName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    public PolicySummaryResponse createDraftPolicy(CreatePolicyRequest request, String hostAdminId) {
+        String normalizedName = normalizeRequiredName(request.getName());
+        String normalizedDescription = normalizeOptionalDescription(request.getDescription());
+
+        Policy policy = Policy.builder()
+                .name(normalizedName)
+            .description(normalizedDescription)
+                .status(PolicyStatus.DRAFT)
+                .hostAdminId(hostAdminId)
+                .version(1)
+                .nodes(new ArrayList<>())
+                .edges(new ArrayList<>())
+                .build();
+
+        Policy saved = policyRepository.save(policy);
+        return toSummary(saved);
+    }
+
+    public PolicySummaryResponse updateMetadata(String policyId, UpdatePolicyMetadataRequest request) {
+        Policy policy = getPolicyOrThrow(policyId);
+        ensureDraft(policy);
+
+        if (request.getName() != null) {
+            policy.setName(normalizeRequiredName(request.getName()));
+        }
+
+        if (request.getDescription() != null) {
+            String normalizedDescription = request.getDescription().trim();
+            policy.setDescription(normalizedDescription.isEmpty() ? null : normalizedDescription);
+        }
+
+        Policy saved = policyRepository.save(policy);
+        return toSummary(saved);
+    }
+
+    public void deleteDraftPolicy(String policyId) {
+        Policy policy = getPolicyOrThrow(policyId);
+        if (!PolicyStatus.DRAFT.equals(policy.getStatus())) {
+            throw new PolicyDeleteNotAllowedException(policyId);
+        }
+
+        policyRepository.delete(policy);
+    }
+
+    public PolicyPublishResponse publishPolicy(String policyId) {
+        Policy policy = getPolicyOrThrow(policyId);
+        ensureDraft(policy);
+
+        List<String> errors = policyGraphValidatorService.validate(policy);
+        if (!errors.isEmpty()) {
+            throw new PolicyGraphValidationException(policyId, errors);
+        }
+
+        policy.setStatus(PolicyStatus.PUBLISHED);
+        policyRepository.save(policy);
+
+        return PolicyPublishResponse.builder()
+                .id(policy.getId())
+                .status(PolicyLifecycleStatus.PUBLISHED)
+                .message("Politica publicada correctamente")
+                .build();
+    }
+
+    private boolean matchesFilter(PolicySummaryResponse policy, PolicyListStatusFilter filter) {
+        if (filter == null) {
+            return true;
+        }
+
+        return switch (filter) {
+            case DRAFT -> policy.getStatus() == PolicyLifecycleStatus.DRAFT;
+            case PUBLISHED -> policy.getStatus() == PolicyLifecycleStatus.PUBLISHED;
+            case COMPLETED -> policy.getStatus() == PolicyLifecycleStatus.COMPLETED;
+        };
+    }
+
+    private PolicySummaryResponse toSummary(Policy policy) {
+        long totalInstances = processInstanceRepository.countByPolicyId(policy.getId());
+        long completedInstances = processInstanceRepository.countByPolicyIdAndStatus(policy.getId(), InstanceStatus.COMPLETED);
+
+        PolicyLifecycleStatus lifecycleStatus;
+        PolicyMetricsResponse metrics = null;
+
+        if (PolicyStatus.DRAFT.equals(policy.getStatus())) {
+            lifecycleStatus = PolicyLifecycleStatus.DRAFT;
+        } else if (completedInstances > 0) {
+            lifecycleStatus = PolicyLifecycleStatus.COMPLETED;
+            long activeInstances = processInstanceRepository.countByPolicyIdAndStatus(policy.getId(), InstanceStatus.ACTIVE);
+            long cancelledInstances = processInstanceRepository.countByPolicyIdAndStatus(policy.getId(), InstanceStatus.CANCELLED);
+
+            metrics = PolicyMetricsResponse.builder()
+                    .totalInstances(totalInstances)
+                    .activeInstances(activeInstances)
+                    .completedInstances(completedInstances)
+                    .cancelledInstances(cancelledInstances)
+                    .build();
+        } else {
+            lifecycleStatus = PolicyLifecycleStatus.PUBLISHED;
+        }
+
+        return PolicySummaryResponse.builder()
+                .id(policy.getId())
+                .name(policy.getName())
+                .description(policy.getDescription())
+                .version(policy.getVersion())
+                .status(lifecycleStatus)
+                .metrics(metrics)
+                .build();
+    }
+
+    private Policy getPolicyOrThrow(String policyId) {
+        return policyRepository.findById(policyId)
+                .orElseThrow(() -> new PolicyNotFoundException(policyId));
+    }
+
+    private void ensureDraft(Policy policy) {
+        if (!PolicyStatus.DRAFT.equals(policy.getStatus())) {
+            throw new PolicyNotEditableException(policy.getId());
+        }
+    }
+
+    private String normalizeRequiredName(String rawName) {
+        if (rawName == null || rawName.isBlank()) {
+            throw new IllegalArgumentException("name es requerido");
+        }
+
+        return rawName.trim();
+    }
+
+    private String normalizeOptionalDescription(String rawDescription) {
+        if (rawDescription == null) {
+            return null;
+        }
+
+        String normalizedDescription = rawDescription.trim();
+        return normalizedDescription.isEmpty() ? null : normalizedDescription;
+    }
+}

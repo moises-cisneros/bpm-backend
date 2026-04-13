@@ -11,7 +11,8 @@ public enum NodeCategory {
     START,
     END,
     ACTION,
-    DECISION;
+    DECISION,
+    PARALLEL;
 
     @JsonCreator
     public static NodeCategory fromValue(String raw) {

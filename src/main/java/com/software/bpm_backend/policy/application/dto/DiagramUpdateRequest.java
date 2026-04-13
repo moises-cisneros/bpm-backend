@@ -23,4 +23,10 @@ public class DiagramUpdateRequest {
 
     @NotNull(message = "edges no puede ser nulo")
     private List<Edge> edges;
+
+    /**
+     * Debe ser true para autorizar explícitamente un borrado total del grafo.
+     * Si viene null/false y el payload está vacío, se bloquea para evitar sobreescritura accidental.
+     */
+    private Boolean isClearAll;
 }

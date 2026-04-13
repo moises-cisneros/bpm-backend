@@ -28,6 +28,8 @@ public class Policy {
 
     private String name;
 
+    private String description;
+
     private PolicyStatus status;
 
     /** ID del usuario admin dueño de esta política */

@@ -1,0 +1,72 @@
+package com.software.bpm_backend.policy.infrastructure.web;
+
+import com.software.bpm_backend.policy.application.dto.CreatePolicyRequest;
+import com.software.bpm_backend.policy.application.dto.PolicyPublishResponse;
+import com.software.bpm_backend.policy.application.dto.PolicySummaryResponse;
+import com.software.bpm_backend.policy.application.dto.UpdatePolicyMetadataRequest;
+import com.software.bpm_backend.policy.application.usecase.PolicyManagementService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/v1/policies")
+@RequiredArgsConstructor
+@PreAuthorize("hasRole('ADMIN')")
+public class PolicyController {
+
+    private final PolicyManagementService policyManagementService;
+
+    @GetMapping
+    public ResponseEntity<List<PolicySummaryResponse>> listPolicies(
+            @RequestParam(required = false) String status) {
+
+        List<PolicySummaryResponse> response = policyManagementService.listPolicies(status);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping
+    public ResponseEntity<PolicySummaryResponse> createPolicy(
+            @Valid @RequestBody CreatePolicyRequest request,
+            @AuthenticationPrincipal UserDetails userDetails) {
+
+        PolicySummaryResponse response = policyManagementService.createDraftPolicy(request, userDetails.getUsername());
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PutMapping("/{id}/metadata")
+    public ResponseEntity<PolicySummaryResponse> updateMetadata(
+            @PathVariable String id,
+            @Valid @RequestBody UpdatePolicyMetadataRequest request) {
+
+        PolicySummaryResponse response = policyManagementService.updateMetadata(id, request);
+        return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deletePolicy(@PathVariable String id) {
+        policyManagementService.deleteDraftPolicy(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/publish")
+    public ResponseEntity<PolicyPublishResponse> publishPolicy(@PathVariable String id) {
+        PolicyPublishResponse response = policyManagementService.publishPolicy(id);
+        return ResponseEntity.ok(response);
+    }
+}
