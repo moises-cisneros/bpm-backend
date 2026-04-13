@@ -71,6 +71,12 @@
 			<artifactId>spring-boot-starter-websocket</artifactId>
 		</dependency>
 
+		<!-- Security para mensajes STOMP (@MessageMapping + SecurityContext) -->
+		<dependency>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-messaging</artifactId>
+		</dependency>
+
 		<!-- WebFlux (WebClient) — proxy hacia microservicio FastAPI -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

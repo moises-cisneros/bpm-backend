@@ -2,6 +2,7 @@ package com.software.bpm_backend.shared.security;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.Ordered;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -9,13 +10,9 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.stereotype.Component;
-
-import java.util.List;
 
 /**
  * Interceptor STOMP que protege las conexiones WebSocket a nivel de mensaje.
@@ -37,13 +34,21 @@ import java.util.List;
 @Component
 @RequiredArgsConstructor
 @Slf4j
-public class StompAuthChannelInterceptor implements ChannelInterceptor {
+public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered {
 
     private static final String TICKETS_PREFIX = "/topic/tickets/";
     private static final String DIAGRAM_PREFIX = "/topic/diagram/";
+    private static final String APP_DIAGRAM_PREFIX = "/app/diagram/";
+    private static final String SESSION_DEPARTMENT_KEY = "departmentName";
+    private static final String AUTHORIZATION_HEADER = "Authorization";
 
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
+
+    @Override
+    public int getOrder() {
+        return Ordered.HIGHEST_PRECEDENCE + 99;
+    }
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -60,6 +65,8 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             handleConnect(accessor);
         } else if (StompCommand.SUBSCRIBE.equals(command)) {
             handleSubscribe(accessor);
+        } else if (StompCommand.SEND.equals(command)) {
+            handleSend(accessor);
         }
 
         return message;
@@ -70,42 +77,9 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     // -------------------------------------------------------------------------
 
     private void handleConnect(StompHeaderAccessor accessor) {
-        String authHeader = accessor.getFirstNativeHeader("Authorization");
-
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            log.warn("[STOMP CONNECT] Conexión rechazada — header Authorization ausente.");
-            throw new IllegalArgumentException(
-                    "WebSocket: header Authorization requerido con JWT válido.");
-        }
-
-        String token = authHeader.substring(7);
-
-        try {
-            String subject = jwtService.extractSubject(token);
-
-            if (jwtService.isTokenExpired(token)) {
-                log.warn("[STOMP CONNECT] Conexión rechazada — JWT expirado para '{}'.", subject);
-                throw new IllegalArgumentException("WebSocket: JWT expirado.");
-            }
-
-            UserDetails userDetails = userDetailsService.loadUserByUsername(subject);
-
-            UsernamePasswordAuthenticationToken authentication =
-                    new UsernamePasswordAuthenticationToken(
-                            userDetails, null, userDetails.getAuthorities());
-
-            // Registrar el principal en la sesión STOMP para reusar en SUBSCRIBE
-            accessor.setUser(authentication);
-            SecurityContextHolder.getContext().setAuthentication(authentication);
-
-            log.debug("[STOMP CONNECT] Conexión aceptada para '{}'.", subject);
-
-        } catch (IllegalArgumentException ex) {
-            throw ex;
-        } catch (Exception ex) {
-            log.warn("[STOMP CONNECT] Conexión rechazada — JWT inválido: {}", ex.getMessage());
-            throw new IllegalArgumentException("WebSocket: JWT inválido — " + ex.getMessage());
-        }
+        UsernamePasswordAuthenticationToken authentication = resolveAuthentication(accessor, true);
+        accessor.setUser(authentication);
+        log.debug("[STOMP CONNECT] Conexión aceptada para '{}'.", authentication.getName());
     }
 
     // -------------------------------------------------------------------------
@@ -119,15 +93,8 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             return;
         }
 
-        UsernamePasswordAuthenticationToken auth =
-                (UsernamePasswordAuthenticationToken) accessor.getUser();
-
-        if (auth == null) {
-            log.warn("[STOMP SUBSCRIBE] Suscripción rechazada — sin principal en sesión: {}",
-                    destination);
-            throw new IllegalArgumentException(
-                    "WebSocket: autenticación requerida para suscribirse a " + destination);
-        }
+        UsernamePasswordAuthenticationToken auth = resolveAuthentication(accessor, false);
+        accessor.setUser(auth);
 
         // Regla 1: /topic/tickets/{departmentName}
         // El claim departmentName del JWT debe coincidir con el canal solicitado.
@@ -142,23 +109,75 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         }
     }
 
+    private void handleSend(StompHeaderAccessor accessor) {
+        String destination = accessor.getDestination();
+        if (destination == null) {
+            return;
+        }
+
+        UsernamePasswordAuthenticationToken auth = resolveAuthentication(accessor, false);
+        accessor.setUser(auth);
+
+        // Publicar cambios de diagrama requiere ROLE_ADMIN.
+        if (destination.startsWith(APP_DIAGRAM_PREFIX)) {
+            validateDiagramSubscription(auth, destination);
+        }
+    }
+
+    private UsernamePasswordAuthenticationToken resolveAuthentication(
+            StompHeaderAccessor accessor,
+            boolean connectPhase) {
+
+        if (accessor.getUser() instanceof UsernamePasswordAuthenticationToken existing) {
+            return existing;
+        }
+
+        String authHeader = accessor.getFirstNativeHeader(AUTHORIZATION_HEADER);
+
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            String phase = connectPhase ? "CONNECT" : "MESSAGE";
+            log.warn("[STOMP {}] Rechazado — header Authorization ausente.", phase);
+            throw new IllegalArgumentException(
+                    "WebSocket: header Authorization requerido con JWT válido.");
+        }
+
+        String token = authHeader.substring(7);
+
+        try {
+            String subject = jwtService.extractSubject(token);
+
+            if (jwtService.isTokenExpired(token)) {
+                throw new IllegalArgumentException("WebSocket: JWT expirado.");
+            }
+
+            UserDetails userDetails = userDetailsService.loadUserByUsername(subject);
+
+            String departmentName = jwtService.extractClaim(
+                    token, claims -> claims.get(SESSION_DEPARTMENT_KEY, String.class));
+            if (accessor.getSessionAttributes() != null && departmentName != null) {
+                accessor.getSessionAttributes().put(SESSION_DEPARTMENT_KEY, departmentName);
+            }
+
+            return new UsernamePasswordAuthenticationToken(
+                    userDetails, null, userDetails.getAuthorities());
+
+        } catch (IllegalArgumentException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("WebSocket: JWT inválido — " + ex.getMessage());
+        }
+    }
+
     private void validateTicketSubscription(StompHeaderAccessor accessor,
                                             UsernamePasswordAuthenticationToken auth,
                                             String destination) {
         String requestedDept = destination.substring(TICKETS_PREFIX.length());
 
-        // Extraer el claim departmentName del JWT que está en la sesión STOMP
-        // Recuperamos el token del header nativo original (guardado en CONNECT)
-        String authHeader = accessor.getFirstNativeHeader("Authorization");
         String claimDept = null;
-
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7);
-            try {
-                claimDept = jwtService.extractClaim(
-                        token, claims -> claims.get("departmentName", String.class));
-            } catch (Exception ex) {
-                log.warn("[STOMP SUBSCRIBE] No se pudo extraer departmentName del JWT.");
+        if (accessor.getSessionAttributes() != null) {
+            Object deptObj = accessor.getSessionAttributes().get(SESSION_DEPARTMENT_KEY);
+            if (deptObj != null) {
+                claimDept = String.valueOf(deptObj);
             }
         }
 

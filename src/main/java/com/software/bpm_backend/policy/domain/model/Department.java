@@ -10,6 +10,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
  * Colección: departments
  * Almacena los departamentos de la organización.
  * Regla: @Data PROHIBIDO en @Document. Usar @Getter + @Setter + @Builder.
+ *
+ * colorCode: color hexadecimal para la paleta de Drag & Drop del frontend (GoJS).
  */
 @Document(collection = "departments")
 @Getter
@@ -23,4 +25,11 @@ public class Department {
     private String name;
 
     private String description;
+
+    /**
+     * Color hex para la Swimlane en el canvas GoJS del frontend.
+     * Ejemplo: "#4A90D9" (azul Medición), "#E67E22" (naranja Comercial).
+     */
+    private String colorCode;
 }
+

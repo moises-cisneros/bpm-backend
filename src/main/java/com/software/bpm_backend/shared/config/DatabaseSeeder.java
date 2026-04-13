@@ -48,25 +48,43 @@ public class DatabaseSeeder implements ApplicationRunner {
     }
 
     private void seedDepartments() {
+        // {name, description, colorCode}
+        // colorCode es el color hex para la paleta Swimlane en GoJS del frontend
         List<String[]> depts = List.of(
-                new String[]{"Medición",       "Departamento de medidores y lectura de consumo"},
-                new String[]{"Comercial",      "Departamento comercial y atención al cliente"},
-                new String[]{"Técnico",        "Departamento de soporte técnico en campo"},
-                new String[]{"Administración", "Departamento administrativo y financiero"}
+                new String[]{"Medición",       "Departamento de medidores y lectura de consumo", "#4A90D9"},
+                new String[]{"Comercial",      "Departamento comercial y atención al cliente",    "#E67E22"},
+                new String[]{"Técnico",        "Departamento de soporte técnico en campo",        "#27AE60"},
+                new String[]{"Administración", "Departamento administrativo y financiero",        "#8E44AD"}
         );
 
         for (String[] dept : depts) {
             String name = dept[0];
             String description = dept[1];
+            String colorCode = dept[2];
             if (!departmentRepository.existsByName(name)) {
                 Department saved = departmentRepository.save(
                         Department.builder()
                                 .name(name)
                                 .description(description)
+                                .colorCode(colorCode)
                                 .build());
-                log.info("[Seeder] Departamento creado: {} (id={})", name, saved.getId());
+                log.info("[Seeder] Departamento creado: {} | color={} (id={})", name, colorCode, saved.getId());
             } else {
-                log.debug("[Seeder] Departamento '{}' ya existe, omitiendo.", name);
+                departmentRepository.findByName(name).ifPresent(existing -> {
+                    boolean mustUpdate = existing.getColorCode() == null
+                            || !colorCode.equals(existing.getColorCode())
+                            || !description.equals(existing.getDescription());
+
+                    if (mustUpdate) {
+                        existing.setDescription(description);
+                        existing.setColorCode(colorCode);
+                        departmentRepository.save(existing);
+                        log.info("[Seeder] Departamento actualizado: {} | color={} (id={})",
+                                name, colorCode, existing.getId());
+                    } else {
+                        log.debug("[Seeder] Departamento '{}' ya existe, omitiendo.", name);
+                    }
+                });
             }
         }
     }

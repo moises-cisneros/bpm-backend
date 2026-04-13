@@ -21,6 +21,12 @@ public class Node {
 
     private NodeType type;
 
+    /**
+     * Categoría visual para el frontend (START, END, ACTION, DECISION).
+     * Puede ser null en nodos SWIMLANE.
+     */
+    private NodeCategory category;
+
     /** Solo relevante si type == SWIMLANE */
     private String departmentName;
 
