@@ -1,6 +1,7 @@
 package com.software.bpm_backend.policy.domain.model;
 
 import com.fasterxml.jackson.annotation.JsonAnyGetter;
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import lombok.Builder;
 import lombok.Getter;
@@ -26,6 +27,7 @@ import java.util.Map;
 public class Node {
 
     /** UUID generado en el cliente o back */
+    @JsonAlias({"_id"})
     private String id;
 
     private NodeType type;
@@ -39,17 +41,29 @@ public class Node {
     /** Solo relevante si type == SWIMLANE */
     private String departmentName;
 
+    /** ID técnico del departamento para cambios de swimlane sin depender del nombre. */
+    private String departmentId;
+
     /** Si es nodo hijo, referencia al id del SWIMLANE padre. Null si es raíz. */
     private String parentId;
 
     /** Compatibilidad GoJS: id del nodo grupo (swimlane) al que pertenece este nodo. */
     private String group;
 
+    /** Compatibilidad GoJS: true cuando el nodo debe tratarse como Group (ej. SWIMLANE). */
+    private Boolean isGroup;
+
     /**
      * Tamaño del nodo en formato GoJS "ancho alto" (ej: "800 120").
      * Esencial para preservar el tamaño redimensionado de los Swimlanes.
      */
     private String size;
+
+    /** Dimensión explícita de ancho para escenarios donde el frontend no usa `size`. */
+    private Double width;
+
+    /** Dimensión explícita de alto para escenarios donde el frontend no usa `size`. */
+    private Double height;
 
     /**
      * Posición del nodo en formato GoJS "x y" (ej: "150 200").
@@ -60,6 +74,15 @@ public class Node {
     private String label;
 
     private String description;
+
+    /** Tipo de acción para nodos ACTION en fase 2. */
+    private ActionType actionType;
+
+    /** Nombre configurable de la acción para mostrar en la UI. */
+    private String actionName;
+
+    /** Condiciones salientes usadas por nodos DECISION. */
+    private List<String> conditions;
 
     /** Schema del formulario que debe completar el funcionario */
     private List<Object> formSchema;
@@ -84,6 +107,12 @@ public class Node {
      */
     @JsonAnySetter
     public void setDynamicProperty(String key, Object value) {
+        if ("_id".equals(key)) {
+            if (this.id == null && value != null) {
+                this.id = String.valueOf(value);
+            }
+            return;
+        }
         if (this.properties == null) {
             this.properties = new HashMap<>();
         }

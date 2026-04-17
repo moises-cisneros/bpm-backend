@@ -10,7 +10,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -28,7 +27,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/policies")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN')")
 public class PolicyController {
 
     private final PolicyManagementService policyManagementService;
@@ -38,6 +36,18 @@ public class PolicyController {
             @RequestParam(required = false) String status) {
 
         List<PolicySummaryResponse> response = policyManagementService.listPolicies(status);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/drafts")
+    public ResponseEntity<List<PolicySummaryResponse>> listDraftPolicies() {
+        List<PolicySummaryResponse> response = policyManagementService.listDraftPolicies();
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/drafts/{id}")
+    public ResponseEntity<PolicyDetailResponse> getDraftPolicyById(@PathVariable String id) {
+        PolicyDetailResponse response = policyManagementService.getDraftPolicyById(id);
         return ResponseEntity.ok(response);
     }
 

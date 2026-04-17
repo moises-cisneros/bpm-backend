@@ -220,8 +220,11 @@ public class PolicyDiagramController {
 
             if (isSwimlane(node)) {
                 node.setParentId(null);
+                node.setIsGroup(true);
                 continue;
             }
+
+            node.setIsGroup(false);
 
             String group = sanitize(node.getGroup());
             String parentId = sanitize(node.getParentId());

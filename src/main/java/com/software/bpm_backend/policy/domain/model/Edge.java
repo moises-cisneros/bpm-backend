@@ -1,5 +1,6 @@
 package com.software.bpm_backend.policy.domain.model;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
@@ -16,6 +17,7 @@ import lombok.Setter;
 public class Edge {
 
     /** UUID único de la arista */
+    @JsonAlias({"_id"})
     private String id;
 
     private String sourceNodeId;

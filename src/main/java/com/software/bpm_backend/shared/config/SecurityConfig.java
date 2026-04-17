@@ -61,12 +61,15 @@ public class SecurityConfig {
             .sessionManagement(session ->
                     session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                // Preflight CORS
+                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 // Login público
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                 // WebSocket handshake — el JWT se valida en el interceptor de WS
                 .requestMatchers("/ws/**").permitAll()
+                // Políticas: requiere JWT válido (autenticación HTTP)
+                .requestMatchers("/api/v1/policies/**").authenticated()
                 // Endpoints de administrador
-                .requestMatchers("/api/v1/policies/**").hasRole("ADMIN")
                 .requestMatchers("/api/v1/kpi/**").hasRole("ADMIN")
                 .requestMatchers("/api/v1/departments/**").hasRole("ADMIN")
                 // Proxy hacia microservicio IA — solo administradores pueden generar comandos
@@ -92,7 +95,15 @@ public class SecurityConfig {
             .collect(Collectors.toList());
         config.setAllowedOriginPatterns(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("*"));
+        config.setAllowedHeaders(List.of(
+            "Authorization",
+            "Content-Type",
+            "Accept",
+            "Origin",
+            "X-Requested-With",
+            "Cache-Control",
+            "Pragma",
+            "*"));
         config.setExposedHeaders(List.of("Authorization"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);

@@ -12,12 +12,16 @@ import com.software.bpm_backend.policy.domain.exception.PolicyDeleteNotAllowedEx
 import com.software.bpm_backend.policy.domain.exception.PolicyGraphValidationException;
 import com.software.bpm_backend.policy.domain.exception.PolicyNotEditableException;
 import com.software.bpm_backend.policy.domain.exception.PolicyNotFoundException;
+import com.software.bpm_backend.policy.domain.model.Node;
+import com.software.bpm_backend.policy.domain.model.NodeCategory;
+import com.software.bpm_backend.policy.domain.model.NodeType;
 import com.software.bpm_backend.policy.domain.model.Policy;
 import com.software.bpm_backend.policy.domain.model.PolicyStatus;
 import com.software.bpm_backend.policy.infrastructure.persistence.PolicyRepository;
 import com.software.bpm_backend.workflow.domain.model.InstanceStatus;
 import com.software.bpm_backend.workflow.infrastructure.persistence.ProcessInstanceRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -26,6 +30,7 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class PolicyManagementService {
 
     private final PolicyRepository policyRepository;
@@ -42,8 +47,16 @@ public class PolicyManagementService {
                 .toList();
     }
 
+    public List<PolicySummaryResponse> listDraftPolicies() {
+        return policyRepository.findByStatus(PolicyStatus.DRAFT).stream()
+                .map(this::toSummary)
+                .sorted(Comparator.comparing(PolicySummaryResponse::getName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
     public PolicyDetailResponse getPolicyById(String policyId) {
         Policy policy = getPolicyOrThrow(policyId);
+        normalizeGroupFlags(policy.getNodes());
 
         return PolicyDetailResponse.builder()
                 .id(policy.getId())
@@ -55,6 +68,12 @@ public class PolicyManagementService {
                 .nodes(policy.getNodes())
                 .edges(policy.getEdges())
                 .build();
+    }
+
+    public PolicyDetailResponse getDraftPolicyById(String policyId) {
+        Policy policy = getPolicyOrThrow(policyId);
+        ensureDraft(policy);
+        return getPolicyById(policyId);
     }
 
     public PolicySummaryResponse createDraftPolicy(CreatePolicyRequest request, String hostAdminId) {
@@ -168,7 +187,27 @@ public class PolicyManagementService {
 
     private Policy getPolicyOrThrow(String policyId) {
         return policyRepository.findById(policyId)
-                .orElseThrow(() -> new PolicyNotFoundException(policyId));
+                .orElseThrow(() -> {
+                    log.warn("[POLICY READ] No se encontró política en MongoDB. policyId='{}'", policyId);
+                    return new PolicyNotFoundException(policyId);
+                });
+    }
+
+    private void normalizeGroupFlags(List<Node> nodes) {
+        if (nodes == null || nodes.isEmpty()) {
+            return;
+        }
+
+        for (Node node : nodes) {
+            if (node == null) {
+                continue;
+            }
+
+            boolean isSwimlane = NodeType.SWIMLANE.equals(node.getType())
+                    || NodeCategory.SWIMLANE.equals(node.getCategory());
+
+            node.setIsGroup(isSwimlane);
+        }
     }
 
     private void ensureDraft(Policy policy) {

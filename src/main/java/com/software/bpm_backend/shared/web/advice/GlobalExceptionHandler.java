@@ -9,6 +9,8 @@ import com.software.bpm_backend.policy.domain.exception.PolicyNotFoundException;
 import com.software.bpm_backend.workflow.domain.exception.TaskAlreadyClaimedException;
 import com.software.bpm_backend.workflow.domain.exception.TaskNotFoundException;
 import com.software.bpm_backend.workflow.domain.exception.TaskNotInProgressException;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
@@ -32,6 +34,7 @@ import java.util.stream.Collectors;
  * Usa RFC 9457 ProblemDetail (disponible en Spring 6+ / Boot 3+).
  */
 @RestControllerAdvice
+@Slf4j
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(TaskNotFoundException.class)
@@ -43,7 +46,9 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(PolicyNotFoundException.class)
-    public ProblemDetail handlePolicyNotFound(PolicyNotFoundException ex) {
+    public ProblemDetail handlePolicyNotFound(PolicyNotFoundException ex, HttpServletRequest request) {
+        log.warn("[HTTP 404] policy-not-found. method='{}', path='{}', detail='{}'",
+                request.getMethod(), request.getRequestURI(), ex.getMessage());
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         detail.setType(URI.create("/errors/policy-not-found"));
         detail.setProperty("timestamp", Instant.now());
@@ -107,7 +112,9 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(AccessDeniedException.class)
-    public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+    public ProblemDetail handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        log.warn("[HTTP 403] forbidden. method='{}', path='{}', detail='{}'",
+                request.getMethod(), request.getRequestURI(), ex.getMessage());
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
         detail.setType(URI.create("/errors/forbidden"));
         detail.setProperty("timestamp", Instant.now());
