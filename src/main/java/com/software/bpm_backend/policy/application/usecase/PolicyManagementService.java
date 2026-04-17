@@ -1,6 +1,7 @@
 package com.software.bpm_backend.policy.application.usecase;
 
 import com.software.bpm_backend.policy.application.dto.CreatePolicyRequest;
+import com.software.bpm_backend.policy.application.dto.PolicyDetailResponse;
 import com.software.bpm_backend.policy.application.dto.PolicyLifecycleStatus;
 import com.software.bpm_backend.policy.application.dto.PolicyListStatusFilter;
 import com.software.bpm_backend.policy.application.dto.PolicyMetricsResponse;
@@ -41,13 +42,28 @@ public class PolicyManagementService {
                 .toList();
     }
 
+    public PolicyDetailResponse getPolicyById(String policyId) {
+        Policy policy = getPolicyOrThrow(policyId);
+
+        return PolicyDetailResponse.builder()
+                .id(policy.getId())
+                .name(policy.getName())
+                .description(policy.getDescription())
+                .version(policy.getVersion())
+                .status(policy.getStatus())
+                .hostAdminId(policy.getHostAdminId())
+                .nodes(policy.getNodes())
+                .edges(policy.getEdges())
+                .build();
+    }
+
     public PolicySummaryResponse createDraftPolicy(CreatePolicyRequest request, String hostAdminId) {
         String normalizedName = normalizeRequiredName(request.getName());
         String normalizedDescription = normalizeOptionalDescription(request.getDescription());
 
         Policy policy = Policy.builder()
                 .name(normalizedName)
-            .description(normalizedDescription)
+                .description(normalizedDescription)
                 .status(PolicyStatus.DRAFT)
                 .hostAdminId(hostAdminId)
                 .version(1)

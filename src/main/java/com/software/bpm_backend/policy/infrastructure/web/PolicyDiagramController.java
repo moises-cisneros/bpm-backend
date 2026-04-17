@@ -1,18 +1,21 @@
 package com.software.bpm_backend.policy.infrastructure.web;
 
-import com.software.bpm_backend.policy.application.dto.DiagramSnapshotResponse;
 import com.software.bpm_backend.policy.application.dto.DiagramUpdateRequest;
+import com.software.bpm_backend.policy.application.usecase.DiagramPersistenceCoordinator;
 import com.software.bpm_backend.policy.domain.exception.PolicyNotEditableException;
 import com.software.bpm_backend.policy.domain.exception.PolicyNotFoundException;
+import com.software.bpm_backend.policy.domain.model.Node;
+import com.software.bpm_backend.policy.domain.model.NodeCategory;
+import com.software.bpm_backend.policy.domain.model.NodeType;
 import com.software.bpm_backend.policy.domain.model.Policy;
 import com.software.bpm_backend.policy.domain.model.PolicyStatus;
 import com.software.bpm_backend.policy.infrastructure.persistence.PolicyRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 
@@ -37,7 +40,7 @@ import java.util.List;
 public class PolicyDiagramController {
 
     private final PolicyRepository policyRepository;
-    private final SimpMessagingTemplate messagingTemplate;
+    private final DiagramPersistenceCoordinator diagramPersistenceCoordinator;
 
     /**
      * Recibe una actualización del grafo de un admin y la difunde a todos los suscriptores.
@@ -57,7 +60,21 @@ public class PolicyDiagramController {
     public void updateDiagram(
             @DestinationVariable String policyId,
             @Payload DiagramUpdateRequest request,
+            @Header(name = "simpSessionId", required = false) String sessionId,
             Principal principal) {
+
+        String actor = principal != null ? principal.getName() : "unknown";
+
+        if (request == null || request.getNodes() == null || request.getEdges() == null) {
+            log.warn("Warning: Payload STOMP inválido. Se requiere snapshot completo con nodes y edges. " +
+                    "Actualización rechazada. policyId='{}', actor='{}', sessionId='{}'",
+                policyId,
+                actor,
+                sessionId);
+            return;
+        }
+
+        normalizeHierarchy(request.getNodes());
 
         // 1. Verificar que la política existe
         Policy policy = policyRepository.findById(policyId)
@@ -66,7 +83,7 @@ public class PolicyDiagramController {
         // 2. Verificar que la política está en DRAFT — PUBLISHED es inmutable
         if (PolicyStatus.PUBLISHED.equals(policy.getStatus())) {
             log.warn("[STOMP DIAGRAM] Admin '{}' intentó editar política PUBLISHED '{}'.",
-                    principal.getName(), policyId);
+                    actor, policyId);
             throw new PolicyNotEditableException(policyId);
         }
 
@@ -77,29 +94,157 @@ public class PolicyDiagramController {
         if (incomingEmpty && persistedHasGraph && !clearAllRequested) {
             log.warn("Warning: Intentando sobreescribir un grafo existente con un payload vacío. " +
                     "Actualización rechazada. policyId='{}', actor='{}'",
-                    policyId, principal.getName());
+                    policyId, actor);
             return;
         }
 
-        // 3. Persistir el grafo actualizado en MongoDB
-        policy.setNodes(request.getNodes());
-        policy.setEdges(request.getEdges());
-        policyRepository.save(policy);
+        if (hasHierarchyInconsistencies(request.getNodes())) {
+            log.warn("Warning: Snapshot inválido por jerarquía inconsistente (group/parentId). " +
+                    "Actualización rechazada. policyId='{}', actor='{}', sessionId='{}'",
+                policyId,
+                actor,
+                sessionId);
+            return;
+        }
 
-        log.info("[STOMP DIAGRAM] Grafo de política '{}' actualizado por '{}'.",
-                policyId, principal.getName());
+        long incomingGroupCount = countNodesWithGroup(request.getNodes());
+        long persistedGroupCount = countNodesWithGroup(policy.getNodes());
+        int incomingNodeCount = request.getNodes() == null ? 0 : request.getNodes().size();
+        int persistedNodeCount = policy.getNodes() == null ? 0 : policy.getNodes().size();
 
-        // 4. Broadcast a todos los admins suscritos al canal del diagrama
-        DiagramSnapshotResponse snapshot = DiagramSnapshotResponse.builder()
-                .policyId(policyId)
-                .nodes(policy.getNodes())
-                .edges(policy.getEdges())
-                .build();
+        log.info("[STOMP DIAGRAM] Auditoría group. policyId='{}', actor='{}', sessionId='{}', " +
+                        "incomingNodes={}, incomingGroupNodes={}, persistedNodes={}, persistedGroupNodes={}",
+                policyId,
+                        actor,
+                sessionId,
+                incomingNodeCount,
+                incomingGroupCount,
+                persistedNodeCount,
+                persistedGroupCount);
 
-        messagingTemplate.convertAndSend("/topic/diagram/" + policyId, snapshot);
+        if (incomingNodeCount > 0
+                && persistedNodeCount > 0
+                && persistedGroupCount > 0
+                && incomingGroupCount == 0
+                && !clearAllRequested) {
+            log.warn("Warning: Posible pérdida de jerarquía detectada (nodes con group). " +
+                            "Actualización rechazada. policyId='{}', actor='{}', sessionId='{}', " +
+                            "incomingNodes={}, persistedNodes={}, persistedGroupNodes={}",
+                    policyId,
+                            actor,
+                    sessionId,
+                    incomingNodeCount,
+                    persistedNodeCount,
+                    persistedGroupCount);
+            return;
+        }
+
+        log.debug("[STOMP DIAGRAM] Update recibido. policyId='{}', actor='{}', sessionId='{}', " +
+                "nodes={}, edges={}, childNodes={}, clearAll={}",
+            policyId,
+            actor,
+            sessionId,
+            request.getNodes() == null ? 0 : request.getNodes().size(),
+            request.getEdges() == null ? 0 : request.getEdges().size(),
+            countChildNodes(request.getNodes()),
+            clearAllRequested);
+
+        // 3. Encolar persistencia coalescida (debounce + throttle + dirty checking)
+        diagramPersistenceCoordinator.enqueueUpdate(policyId, sessionId, actor, request);
     }
 
-        private boolean isNullOrEmpty(List<?> value) {
-                return value == null || value.isEmpty();
+    private boolean isNullOrEmpty(List<?> value) {
+        return value == null || value.isEmpty();
+    }
+
+    private long countChildNodes(List<Node> nodes) {
+        if (nodes == null || nodes.isEmpty()) {
+            return 0L;
         }
+
+        return nodes.stream()
+                .filter(node -> node != null && node.getParentId() != null && !node.getParentId().isBlank())
+                .count();
+    }
+
+    private long countNodesWithGroup(List<Node> nodes) {
+        if (nodes == null || nodes.isEmpty()) {
+            return 0L;
+        }
+
+        return nodes.stream()
+                .filter(node -> node != null && node.getGroup() != null && !node.getGroup().isBlank())
+                .count();
+    }
+
+    private boolean hasHierarchyInconsistencies(List<Node> nodes) {
+        if (nodes == null || nodes.isEmpty()) {
+            return false;
+        }
+
+        return nodes.stream().anyMatch(node -> {
+            if (node == null) {
+                return false;
+            }
+
+            boolean hasGroup = node.getGroup() != null && !node.getGroup().isBlank();
+            boolean hasParent = node.getParentId() != null && !node.getParentId().isBlank();
+
+            if (isSwimlane(node)) {
+                return hasParent;
+            }
+
+            if (hasGroup && hasParent) {
+                return !node.getGroup().equals(node.getParentId());
+            }
+
+            // Se admite que llegue solo uno de los campos en nodos no swimlane;
+            // normalizeHierarchy() lo sincroniza antes de persistir.
+            if (hasGroup ^ hasParent) {
+                return false;
+            }
+
+            return false;
+        });
+    }
+
+    private void normalizeHierarchy(List<Node> nodes) {
+        if (nodes == null || nodes.isEmpty()) {
+            return;
+        }
+
+        for (Node node : nodes) {
+            if (node == null) {
+                continue;
+            }
+
+            if (isSwimlane(node)) {
+                node.setParentId(null);
+                continue;
+            }
+
+            String group = sanitize(node.getGroup());
+            String parentId = sanitize(node.getParentId());
+
+            if (group != null && parentId == null) {
+                node.setParentId(group);
+                continue;
+            }
+
+            if (parentId != null && group == null) {
+                node.setGroup(parentId);
+            }
+        }
+    }
+
+    private boolean isSwimlane(Node node) {
+        return NodeType.SWIMLANE.equals(node.getType()) || NodeCategory.SWIMLANE.equals(node.getCategory());
+    }
+
+    private String sanitize(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value;
+    }
 }

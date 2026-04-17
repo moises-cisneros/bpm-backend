@@ -1,6 +1,7 @@
 package com.software.bpm_backend.policy.infrastructure.web;
 
 import com.software.bpm_backend.policy.application.dto.CreatePolicyRequest;
+import com.software.bpm_backend.policy.application.dto.PolicyDetailResponse;
 import com.software.bpm_backend.policy.application.dto.PolicyPublishResponse;
 import com.software.bpm_backend.policy.application.dto.PolicySummaryResponse;
 import com.software.bpm_backend.policy.application.dto.UpdatePolicyMetadataRequest;
@@ -37,6 +38,12 @@ public class PolicyController {
             @RequestParam(required = false) String status) {
 
         List<PolicySummaryResponse> response = policyManagementService.listPolicies(status);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<PolicyDetailResponse> getPolicyById(@PathVariable String id) {
+        PolicyDetailResponse response = policyManagementService.getPolicyById(id);
         return ResponseEntity.ok(response);
     }
 

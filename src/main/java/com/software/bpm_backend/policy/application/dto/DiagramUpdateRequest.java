@@ -29,4 +29,10 @@ public class DiagramUpdateRequest {
      * Si viene null/false y el payload está vacío, se bloquea para evitar sobreescritura accidental.
      */
     private Boolean isClearAll;
+
+    /**
+     * Identificador de sesión lógica del cliente web para filtrar eco en el frontend.
+     * No reemplaza simpSessionId de STOMP; se usa para trazabilidad y anti-rebote UI.
+     */
+    private String clientSessionId;
 }

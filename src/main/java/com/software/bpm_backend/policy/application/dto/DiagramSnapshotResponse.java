@@ -20,6 +20,10 @@ public class DiagramSnapshotResponse {
 
     private String policyId;
 
+    private String sessionId;
+
+    private String clientSessionId;
+
     private List<Node> nodes;
 
     private List<Edge> edges;
