@@ -3,10 +3,13 @@ package com.software.bpm_backend.policy.domain.model;
 import com.fasterxml.jackson.annotation.JsonAnyGetter;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -84,8 +87,17 @@ public class Node {
     /** Condiciones salientes usadas por nodos DECISION. */
     private List<String> conditions;
 
-    /** Schema del formulario que debe completar el funcionario */
-    private List<Object> formSchema;
+    /** Tipo de decisión para nodos DECISION. */
+    private DecisionType decisionType;
+
+    /** Solo aplica para decisionType == LOOP: cantidad de iteraciones del ciclo. */
+    private Integer loopCount;
+
+    /** Schema estructurado del formulario dinámico que debe completar el funcionario. */
+    @Builder.Default
+    @JsonAlias({"FormSchema", "form_schema"})
+    @JsonSetter(nulls = Nulls.AS_EMPTY)
+    private List<FormFieldSchema> formSchema = new ArrayList<>();
 
     private Prerequisites prerequisites;
 

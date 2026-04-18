@@ -1,6 +1,7 @@
 package com.software.bpm_backend.policy.application.usecase;
 
 import com.software.bpm_backend.policy.domain.model.Edge;
+import com.software.bpm_backend.policy.domain.model.DecisionType;
 import com.software.bpm_backend.policy.domain.model.Node;
 import com.software.bpm_backend.policy.domain.model.NodeCategory;
 import com.software.bpm_backend.policy.domain.model.NodeType;
@@ -12,6 +13,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Set;
 
 @Service
@@ -147,7 +149,75 @@ public class PolicyGraphValidatorService {
             errors.add("Debe existir al menos 1 nodo END.");
         }
 
+        validateConditionalDecisionEdges(nodesById, edges, errors);
+        validateNodeConfiguration(nodesById.values(), errors);
+
         return errors;
+    }
+
+    private void validateConditionalDecisionEdges(Map<String, Node> nodesById,
+                                                  List<Edge> edges,
+                                                  List<String> errors) {
+        Map<String, Set<String>> normalizedConditionsBySourceNode = new HashMap<>();
+
+        for (Edge edge : edges) {
+            if (edge == null || edge.getSourceNodeId() == null || edge.getSourceNodeId().isBlank()) {
+                continue;
+            }
+
+            String normalizedCondition = normalizeCondition(edge.getLabel(), edge.getCondition());
+            if (normalizedCondition == null) {
+                continue;
+            }
+
+            normalizedConditionsBySourceNode
+                    .computeIfAbsent(edge.getSourceNodeId(), key -> new HashSet<>())
+                    .add(normalizedCondition);
+        }
+
+        for (Node node : nodesById.values()) {
+            if (resolveNodeType(node) != NodeType.DECISION || node.getDecisionType() != DecisionType.CONDITIONAL) {
+                continue;
+            }
+
+            Set<String> conditions = normalizedConditionsBySourceNode
+                    .getOrDefault(node.getId(), Set.of());
+
+            if (conditions.size() != 2 || !conditions.contains("SI") || !conditions.contains("NO")) {
+                errors.add("El nodo DECISION condicional '" + node.getId()
+                        + "' debe tener exactamente dos edges salientes con label/condition='SI' y label/condition='NO'.");
+            }
+        }
+    }
+
+    private void validateNodeConfiguration(Iterable<Node> nodes, List<String> errors) {
+        for (Node node : nodes) {
+            if (node == null) {
+                continue;
+            }
+
+            if (resolveNodeType(node) == NodeType.DECISION
+                    && node.getDecisionType() == DecisionType.LOOP
+                    && (node.getLoopCount() == null || node.getLoopCount() <= 0)) {
+                errors.add("El nodo DECISION de tipo LOOP '" + node.getId()
+                        + "' debe declarar loopCount > 0.");
+            }
+        }
+    }
+
+    private String normalizeCondition(String label, String condition) {
+        String source = (label != null && !label.isBlank()) ? label : condition;
+        if (source == null || source.isBlank()) {
+            return null;
+        }
+        return source.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private String normalizeCondition(String condition) {
+        if (condition == null || condition.isBlank()) {
+            return null;
+        }
+        return condition.trim().toUpperCase(Locale.ROOT);
     }
 
     private NodeType resolveNodeType(Node node) {

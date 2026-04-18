@@ -49,6 +49,7 @@ class PolicyDiagramControllerTest {
         DiagramUpdateRequest request = new DiagramUpdateRequest();
         request.setNodes(List.of());
         request.setEdges(List.of());
+        request.setApplyChanges(true);
         request.setIsClearAll(null);
 
         when(policyRepository.findById(policyId)).thenReturn(Optional.of(existing));
@@ -71,6 +72,7 @@ class PolicyDiagramControllerTest {
         DiagramUpdateRequest request = new DiagramUpdateRequest();
         request.setNodes(List.of());
         request.setEdges(List.of());
+        request.setApplyChanges(true);
         request.setIsClearAll(true);
 
         when(policyRepository.findById(policyId)).thenReturn(Optional.of(existing));
@@ -100,6 +102,7 @@ class PolicyDiagramControllerTest {
                 Node.builder().id("n1").label("Nodo sin group").build()
         ));
         request.setEdges(List.of());
+        request.setApplyChanges(true);
         request.setIsClearAll(false);
 
         when(policyRepository.findById(policyId)).thenReturn(Optional.of(existing));
@@ -138,6 +141,7 @@ class PolicyDiagramControllerTest {
                                 Node.builder().id("n1").label("Nodo invalido").group("lane-1").parentId(null).build()
                 ));
                 request.setEdges(List.of());
+                request.setApplyChanges(true);
                 request.setIsClearAll(false);
 
                 when(policyRepository.findById(policyId)).thenReturn(Optional.of(existing));
@@ -164,6 +168,7 @@ class PolicyDiagramControllerTest {
                                 Node.builder().id("n1").label("Nodo invalido").group("lane-1").parentId("lane-2").build()
                 ));
                 request.setEdges(List.of());
+                request.setApplyChanges(true);
                 request.setIsClearAll(false);
 
                 when(policyRepository.findById(policyId)).thenReturn(Optional.of(existing));
@@ -171,6 +176,125 @@ class PolicyDiagramControllerTest {
                 controller.updateDiagram(policyId, request, "session-1", principal("admin@test"));
 
                 verify(diagramPersistenceCoordinator, never()).enqueueUpdate(any(), any(), any(), any());
+        }
+
+                @Test
+                void shouldPreserveGeometricFieldsForSiblingNodesOnUpdate() {
+                                String policyId = "policy-1";
+                                Policy existing = Policy.builder()
+                                                                .id(policyId)
+                                                                .status(PolicyStatus.DRAFT)
+                                                                .nodes(List.of(
+                                                                                                Node.builder().id("lane-1").label("Comercial").build(),
+                                                                                                Node.builder().id("n1").group("lane-1").parentId("lane-1").build(),
+                                                                                                Node.builder().id("n2").group("lane-1").parentId("lane-1").build()))
+                                                                .edges(List.of())
+                                                                .build();
+
+                                Node siblingMovedIndirectly = Node.builder()
+                                                                .id("n2")
+                                                                .group("lane-1")
+                                                                .parentId("lane-1")
+                                                                .loc("420 260")
+                                                                .size("300 120")
+                                                                .width(300d)
+                                                                .height(120d)
+                                                                .build();
+
+                                DiagramUpdateRequest request = new DiagramUpdateRequest();
+                                request.setNodes(List.of(
+                                                                Node.builder().id("lane-1").build(),
+                                                                Node.builder().id("n1").group("lane-1").parentId("lane-1").build(),
+                                                                siblingMovedIndirectly));
+                                request.setEdges(List.of());
+                                request.setApplyChanges(true);
+                                request.setIsClearAll(false);
+
+                                when(policyRepository.findById(policyId)).thenReturn(Optional.of(existing));
+
+                                controller.updateDiagram(policyId, request, "session-1", principal("admin@test"));
+
+                                assertEquals("420 260", request.getNodes().get(2).getLoc());
+                                assertEquals("300 120", request.getNodes().get(2).getSize());
+                                assertEquals(300d, request.getNodes().get(2).getWidth());
+                                assertEquals(120d, request.getNodes().get(2).getHeight());
+                                verify(diagramPersistenceCoordinator)
+                                                                .enqueueUpdate(eq(policyId), eq("session-1"), eq("admin@test"), eq(request));
+                }
+
+        @Test
+        void shouldIgnoreUpdateWhenApplyChangesIsFalse() {
+                String policyId = "policy-1";
+
+                DiagramUpdateRequest request = new DiagramUpdateRequest();
+                request.setNodes(List.of(Node.builder().id("n1").build()));
+                request.setEdges(List.of());
+                request.setApplyChanges(false);
+
+                controller.updateDiagram(policyId, request, "session-1", principal("admin@test"));
+
+                verify(policyRepository, never()).findById(any());
+                verify(diagramPersistenceCoordinator, never()).enqueueUpdate(any(), any(), any(), any());
+        }
+
+        @Test
+        void shouldDeriveSizeFromWidthAndHeight() {
+                String policyId = "policy-1";
+                Policy existing = Policy.builder()
+                                .id(policyId)
+                                .status(PolicyStatus.DRAFT)
+                                .nodes(List.of(Node.builder().id("lane-1").label("Comercial").build()))
+                                .edges(List.of())
+                                .build();
+
+                DiagramUpdateRequest request = new DiagramUpdateRequest();
+                request.setNodes(List.of(
+                                Node.builder()
+                                                .id("lane-1")
+                                                .width(1450d)
+                                                .height(280d)
+                                                .build()));
+                request.setEdges(List.of());
+                request.setApplyChanges(true);
+                request.setIsClearAll(false);
+
+                when(policyRepository.findById(policyId)).thenReturn(Optional.of(existing));
+
+                controller.updateDiagram(policyId, request, "session-1", principal("admin@test"));
+
+                assertEquals("1450 280", request.getNodes().get(0).getSize());
+                verify(diagramPersistenceCoordinator)
+                                .enqueueUpdate(eq(policyId), eq("session-1"), eq("admin@test"), eq(request));
+        }
+
+        @Test
+        void shouldDeriveWidthAndHeightFromSizeWhenMissing() {
+                String policyId = "policy-1";
+                Policy existing = Policy.builder()
+                                .id(policyId)
+                                .status(PolicyStatus.DRAFT)
+                                .nodes(List.of(Node.builder().id("lane-1").label("Comercial").build()))
+                                .edges(List.of())
+                                .build();
+
+                DiagramUpdateRequest request = new DiagramUpdateRequest();
+                request.setNodes(List.of(
+                                Node.builder()
+                                                .id("lane-1")
+                                                .size("1500 320")
+                                                .build()));
+                request.setEdges(List.of());
+                request.setApplyChanges(true);
+                request.setIsClearAll(false);
+
+                when(policyRepository.findById(policyId)).thenReturn(Optional.of(existing));
+
+                controller.updateDiagram(policyId, request, "session-1", principal("admin@test"));
+
+                assertEquals(1500d, request.getNodes().get(0).getWidth());
+                assertEquals(320d, request.getNodes().get(0).getHeight());
+                verify(diagramPersistenceCoordinator)
+                                .enqueueUpdate(eq(policyId), eq("session-1"), eq("admin@test"), eq(request));
         }
 
     private Principal principal(String username) {

@@ -25,6 +25,12 @@ public class DiagramUpdateRequest {
     private List<Edge> edges;
 
     /**
+     * Debe ser true para persistir cambios del Property Panel.
+     * Permite ignorar eventos de auto-save (tecleo/cambios intermedios) cuando la UX es guardado manual.
+     */
+    private Boolean applyChanges;
+
+    /**
      * Debe ser true para autorizar explícitamente un borrado total del grafo.
      * Si viene null/false y el payload está vacío, se bloquea para evitar sobreescritura accidental.
      */

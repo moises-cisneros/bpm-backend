@@ -24,6 +24,10 @@ public class Edge {
 
     private String targetNodeId;
 
+    /** Etiqueta visible de la arista (ej: SI/NO). Alias text para compatibilidad GoJS. */
+    @JsonAlias({"text"})
+    private String label;
+
     /** Ej: "approved:eq:true" o null para transición incondicional */
     private String condition;
 }

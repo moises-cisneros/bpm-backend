@@ -1,13 +1,13 @@
 # API Contract Web (Angular)
 
-Version: 2026-04-17 (Fase 2)
+Version: 2026-04-17 (Fase 3)
 Base URL REST: [http://localhost:8080](http://localhost:8080)
 WebSocket endpoint: [ws://localhost:8080/ws](ws://localhost:8080/ws) (SockJS)
 
 Este documento define los contratos para el frontend web del Diseñador de Políticas, con foco en:
 
 - persistencia segura del grafo BPMN;
-- soporte de propiedades Fase 2 (acciones, decisiones, swimlanes);
+- soporte de propiedades Fase 3 (acciones, decisiones condicional/ciclo, formularios dinámicos y swimlanes);
 - ciclo de vida DRAFT -> PUBLISHED.
 
 ## 1) Autenticacion
@@ -151,6 +151,8 @@ Response 200 (detalle completo):
       "parentId": "lane-1",
       "group": "lane-1",
       "label": "Documentación completa?",
+      "decisionType": "CONDITIONAL",
+      "loopCount": null,
       "conditions": ["Completa", "Incompleta"]
     }
   ],
@@ -263,10 +265,25 @@ Payload recibido (DiagramSnapshotResponse):
       "height": 100,
       "label": "Validar requisitos",
       "description": "Revision inicial",
-      "formSchema": [],
+      "formSchema": [
+        {
+          "fieldName": "numeroSolicitud",
+          "description": "Número único del trámite",
+          "fieldType": "TEXT",
+          "options": []
+        },
+        {
+          "fieldName": "tipoServicio",
+          "description": "Tipo de servicio solicitado",
+          "fieldType": "DROPDOWN",
+          "options": ["Residencial", "Comercial", "Industrial"]
+        }
+      ],
       "prerequisites": null,
       "actionType": "FORM",
       "actionName": "Formulario comercial",
+      "decisionType": null,
+      "loopCount": null,
       "conditions": null
     }
   ],
@@ -284,6 +301,8 @@ Payload recibido (DiagramSnapshotResponse):
 ### Publicación de cambios
 
 - SEND /app/diagram/{policyId}/update
+- Modo recomendado: guardado manual (botón "Aplicar cambios").
+- El backend solo persiste cuando `applyChanges=true`.
 
 Payload esperado (DiagramUpdateRequest):
 
@@ -310,7 +329,13 @@ Payload esperado (DiagramUpdateRequest):
       "parentId": "lane-1",
       "group": "lane-1",
       "label": "Aprobado?",
-      "conditions": ["Si", "No"]
+      "decisionType": "CONDITIONAL",
+      "loopCount": null,
+      "conditions": ["SI", "NO"],
+      "loc": "930 260",
+      "size": "140 140",
+      "width": 140,
+      "height": 140
     }
   ],
   "edges": [
@@ -321,12 +346,19 @@ Payload esperado (DiagramUpdateRequest):
       "condition": null
     }
   ],
+  "applyChanges": true,
   "isClearAll": false,
   "clientSessionId": "tab-123"
 }
 ```
 
-## 6) Modelo Node (Fase 2)
+Campos de control del request STOMP:
+
+- applyChanges: boolean (obligatorio para persistir). Si viene null/false, el backend ignora el update.
+- isClearAll: boolean (opcional) para autorizar borrado total.
+- clientSessionId: string (opcional) para anti-eco de UI.
+
+## 6) Modelo Node (Fase 3)
 
 Campos del nodo:
 
@@ -347,8 +379,157 @@ Campos del nodo:
 - prerequisites: object | null
 - actionType: FORM | UPLOAD_DOCUMENT | REGISTER_DATA | APPROVAL | NOTIFICATION | OTHER | null
 - actionName: string | null
+- decisionType: CONDITIONAL | LOOP | null
+- loopCount: number | null
 - conditions: string[] | null
 - propiedades dinámicas adicionales: se aceptan y se reenvían sin pérdida.
+
+Regla de publicación para DECISION condicional:
+
+- Si type = DECISION y decisionType = CONDITIONAL, los 2 edges salientes deben tener condition exactamente "SI" y "NO".
+
+## 6.1) Estructura exacta de formSchema
+
+formSchema es un arreglo JSON de objetos con esta forma:
+
+```json
+[
+  {
+    "fieldName": "string",
+    "description": "string",
+    "fieldType": "TEXT | NUMBER | DROPDOWN | CHECKBOX | FILE",
+    "options": ["string"]
+  }
+]
+```
+
+Reglas:
+
+- fieldName: obligatorio, identificador lógico del dato.
+- description: obligatorio para mostrar ayuda en UI.
+- fieldType: obligatorio.
+- options: obligatorio como arreglo; usar [] cuando no aplique.
+- Para DROPDOWN, options debe incluir al menos 1 valor.
+
+Ejemplos recomendados por ActionType:
+
+1. ActionType = FORM
+
+```json
+[
+  {
+    "fieldName": "nombres",
+    "description": "Nombres del solicitante",
+    "fieldType": "TEXT",
+    "options": []
+  },
+  {
+    "fieldName": "edad",
+    "description": "Edad en años",
+    "fieldType": "NUMBER",
+    "options": []
+  },
+  {
+    "fieldName": "tipoCliente",
+    "description": "Clasificación del cliente",
+    "fieldType": "DROPDOWN",
+    "options": ["Residencial", "Comercial"]
+  }
+]
+```
+
+1. ActionType = UPLOAD_DOCUMENT
+
+```json
+[
+  {
+    "fieldName": "dniFrontal",
+    "description": "Archivo frontal del DNI",
+    "fieldType": "FILE",
+    "options": []
+  },
+  {
+    "fieldName": "aceptaDeclaracion",
+    "description": "Confirmación de veracidad",
+    "fieldType": "CHECKBOX",
+    "options": []
+  }
+]
+```
+
+1. ActionType = REGISTER_DATA
+
+```json
+[
+  {
+    "fieldName": "codigoPredio",
+    "description": "Código catastral",
+    "fieldType": "TEXT",
+    "options": []
+  },
+  {
+    "fieldName": "consumoEstimado",
+    "description": "Consumo mensual estimado",
+    "fieldType": "NUMBER",
+    "options": []
+  }
+]
+```
+
+## 6.2) Configuración esperada por ActionType en Property Panel / Modal
+
+1. FORM
+
+- UI: modal de constructor de campos dinámicos.
+- Debe permitir definir N campos con:
+  - fieldName
+  - description
+  - fieldType (TEXT, NUMBER, DROPDOWN, CHECKBOX, FILE)
+  - options (solo para DROPDOWN)
+
+1. UPLOAD_DOCUMENT
+
+- UI: modal enfocado a carga de archivos.
+- Debe permitir definir:
+  - descripción del/los archivo(s) requerido(s)
+  - tipo(s) de archivo esperado(s) (ej: PDF, PNG)
+  - cantidad permitida/requerida de archivos
+- Recomendación de payload: representar cada requisito como campo FILE dentro de formSchema.
+
+1. REGISTER_DATA
+
+- UI: catálogo preestablecido de datos personales/públicos (dirección, nombre, apellido, sexo, edad, correo, nacionalidad, etc.).
+- El admin selecciona qué campos incluir, no los diseña completamente desde cero.
+- Recomendación de payload: enviar esos campos seleccionados dentro de formSchema como TEXT/NUMBER/DROPDOWN/CHECKBOX.
+
+1. APPROVAL
+
+- UI mínima recomendada: texto de instrucción + opción binaria de aprobación.
+- Recomendación de payload: formSchema con un CHECKBOX o DROPDOWN de decisión final.
+
+1. NOTIFICATION
+
+- UI mínima recomendada: plantilla de mensaje y canal.
+- Recomendación de payload: formSchema con campos de asunto/mensaje/canal destino.
+
+1. OTHER
+
+- UI libre pero validada por esquema.
+- Debe respetar la estructura base de formSchema y no enviar shape arbitrario.
+
+## 6.3) Nodos DECISION: comportamiento funcional esperado
+
+1. DECISION con decisionType=CONDITIONAL
+
+- Debe exponer exactamente 2 salidas.
+- Los `edge.condition` deben ser exactamente `SI` y `NO`.
+- Si una salida se define como `SI`, la otra debe forzarse a `NO` (y viceversa) en UI.
+
+1. DECISION con decisionType=LOOP
+
+- Debe capturar `loopCount` como entero positivo.
+- Debe modelar repetición de la(s) última(s) acción(es) según el flujo que retorna al bloque previo.
+- En escenarios paralelos, la rama de retorno debe conectar con el bloque de acciones a repetir.
 
 ## 7) Reglas críticas para jerarquía y persistencia
 
@@ -356,6 +537,14 @@ Campos del nodo:
 - El backend normaliza casos con solo uno de los dos campos (group o parentId).
 - El backend rechaza payload vacío accidental cuando ya existe grafo persistido, salvo isClearAll=true.
 - Para redimensionamiento de swimlane, enviar size completo y/o width + height; no enviar valores parciales inconsistentes.
+- El backend no filtra ni descarta campos geométricos loc, size, width, height de nodos hermanos movidos indirectamente.
+- El backend sincroniza geometría: si llega `size`, completa `width`/`height` faltantes; si llegan `width` y `height`, recalcula `size`.
+
+## 7.1) Reglas de UI para evitar fallos críticos
+
+- No mostrar como editables al usuario final campos internos: type, category, id, parentId, group, isGroup.
+- No auto-guardar por cada tecla en Property Panel.
+- Solo enviar update STOMP cuando el usuario presiona "Aplicar cambios" (applyChanges=true).
 
 ## 8) Reglas anti-sobrescritura (obligatorio en frontend)
 

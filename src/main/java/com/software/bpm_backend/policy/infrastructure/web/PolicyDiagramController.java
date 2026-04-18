@@ -74,7 +74,16 @@ public class PolicyDiagramController {
             return;
         }
 
+        if (!Boolean.TRUE.equals(request.getApplyChanges())) {
+            log.debug("[STOMP DIAGRAM] Update ignorado por applyChanges=false/null. policyId='{}', actor='{}', sessionId='{}'",
+                    policyId,
+                    actor,
+                    sessionId);
+            return;
+        }
+
         normalizeHierarchy(request.getNodes());
+        normalizeGeometry(request.getNodes());
 
         // 1. Verificar que la política existe
         Policy policy = policyRepository.findById(policyId)
@@ -238,6 +247,77 @@ public class PolicyDiagramController {
                 node.setGroup(parentId);
             }
         }
+    }
+
+    private void normalizeGeometry(List<Node> nodes) {
+        if (nodes == null || nodes.isEmpty()) {
+            return;
+        }
+
+        for (Node node : nodes) {
+            if (node == null) {
+                continue;
+            }
+
+            syncSizeAndDimensions(node);
+        }
+    }
+
+    private void syncSizeAndDimensions(Node node) {
+        String size = sanitize(node.getSize());
+
+        if (size != null) {
+            String[] parts = size.split("\\s+");
+            if (parts.length == 2) {
+                Double parsedWidth = parsePositiveDouble(parts[0]);
+                Double parsedHeight = parsePositiveDouble(parts[1]);
+
+                if (parsedWidth != null && node.getWidth() == null) {
+                    node.setWidth(parsedWidth);
+                }
+                if (parsedHeight != null && node.getHeight() == null) {
+                    node.setHeight(parsedHeight);
+                }
+            }
+        }
+
+        if (node.getWidth() != null && node.getHeight() != null) {
+            node.setSize(formatSize(node.getWidth(), node.getHeight()));
+        }
+    }
+
+    private Double parsePositiveDouble(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+
+        try {
+            double parsed = Double.parseDouble(raw.trim());
+            if (parsed <= 0d) {
+                return null;
+            }
+            return parsed;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private String formatSize(Double width, Double height) {
+        if (width == null || height == null) {
+            return null;
+        }
+        return normalizeNumber(width) + " " + normalizeNumber(height);
+    }
+
+    private String normalizeNumber(Double value) {
+        if (value == null) {
+            return "0";
+        }
+
+        if (Math.floor(value) == value) {
+            return String.valueOf(value.longValue());
+        }
+        return String.valueOf(value);
     }
 
     private boolean isSwimlane(Node node) {
