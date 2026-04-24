@@ -1,6 +1,6 @@
 # API Contract Web (Angular)
 
-Version: 2026-04-17 (Fase 3)
+Version: 2026-04-23 (Fase 3 - sincronización y persistencia)
 Base URL REST: [http://localhost:8080](http://localhost:8080)
 WebSocket endpoint: [ws://localhost:8080/ws](ws://localhost:8080/ws) (SockJS)
 
@@ -120,7 +120,6 @@ Response 200 (detalle completo):
       "formSchema": [],
       "prerequisites": null,
       "actionType": null,
-      "actionName": null,
       "conditions": null
     },
     {
@@ -139,7 +138,6 @@ Response 200 (detalle completo):
       "formSchema": [],
       "prerequisites": null,
       "actionType": "UPLOAD_DOCUMENT",
-      "actionName": "Carga de DNI",
       "conditions": null
     },
     {
@@ -153,7 +151,7 @@ Response 200 (detalle completo):
       "label": "Documentación completa?",
       "decisionType": "CONDITIONAL",
       "loopCount": null,
-      "conditions": ["Completa", "Incompleta"]
+      "conditions": ["SI", "NO"]
     }
   ],
   "edges": [
@@ -270,18 +268,19 @@ Payload recibido (DiagramSnapshotResponse):
           "fieldName": "numeroSolicitud",
           "description": "Número único del trámite",
           "fieldType": "TEXT",
+          "required": true,
           "options": []
         },
         {
           "fieldName": "tipoServicio",
           "description": "Tipo de servicio solicitado",
           "fieldType": "DROPDOWN",
+          "required": true,
           "options": ["Residencial", "Comercial", "Industrial"]
         }
       ],
       "prerequisites": null,
       "actionType": "FORM",
-      "actionName": "Formulario comercial",
       "decisionType": null,
       "loopCount": null,
       "conditions": null
@@ -321,6 +320,36 @@ Payload esperado (DiagramUpdateRequest):
       "width": 1450,
       "height": 280,
       "label": "Carril Comercial"
+    },
+    {
+      "id": "task-1",
+      "type": "ACTION",
+      "category": "ACTION",
+      "parentId": "lane-1",
+      "group": "lane-1",
+      "label": "Solicitar documentos",
+      "actionType": "UPLOAD_DOCUMENT",
+      "formSchema": [
+        {
+          "fieldName": "archivo",
+          "description": "Suba documento de respaldo",
+          "fieldType": "FILE",
+          "required": true,
+          "options": []
+        },
+        {
+          "fieldName": "multiple",
+          "description": "true",
+          "fieldType": "CHECKBOX",
+          "required": false,
+          "options": []
+        }
+      ],
+      "loopCount": null,
+      "loc": "640 240",
+      "size": "260 100",
+      "width": 260,
+      "height": 100
     },
     {
       "id": "decision-1",
@@ -375,10 +404,9 @@ Campos del nodo:
 - loc: string | null (ej. "150 220")
 - label: string | null
 - description: string | null
-- formSchema: array | null
+- formSchema: array de mapas JSON | null
 - prerequisites: object | null
-- actionType: FORM | UPLOAD_DOCUMENT | REGISTER_DATA | APPROVAL | NOTIFICATION | OTHER | null
-- actionName: string | null
+- actionType: FORM | UPLOAD_DOCUMENT | REGISTER_DATA | APPROVAL | NOTIFICATION | null
 - decisionType: CONDITIONAL | LOOP | null
 - loopCount: number | null
 - conditions: string[] | null
@@ -398,6 +426,7 @@ formSchema es un arreglo JSON de objetos con esta forma:
     "fieldName": "string",
     "description": "string",
     "fieldType": "TEXT | NUMBER | DROPDOWN | CHECKBOX | FILE",
+    "required": "boolean",
     "options": ["string"]
   }
 ]
@@ -408,6 +437,7 @@ Reglas:
 - fieldName: obligatorio, identificador lógico del dato.
 - description: obligatorio para mostrar ayuda en UI.
 - fieldType: obligatorio.
+- required: obligatorio (boolean). Usar false si no aplica.
 - options: obligatorio como arreglo; usar [] cuando no aplique.
 - Para DROPDOWN, options debe incluir al menos 1 valor.
 
@@ -421,18 +451,21 @@ Ejemplos recomendados por ActionType:
     "fieldName": "nombres",
     "description": "Nombres del solicitante",
     "fieldType": "TEXT",
+    "required": true,
     "options": []
   },
   {
     "fieldName": "edad",
     "description": "Edad en años",
     "fieldType": "NUMBER",
+    "required": false,
     "options": []
   },
   {
     "fieldName": "tipoCliente",
     "description": "Clasificación del cliente",
     "fieldType": "DROPDOWN",
+    "required": true,
     "options": ["Residencial", "Comercial"]
   }
 ]
@@ -446,12 +479,14 @@ Ejemplos recomendados por ActionType:
     "fieldName": "dniFrontal",
     "description": "Archivo frontal del DNI",
     "fieldType": "FILE",
+    "required": true,
     "options": []
   },
   {
     "fieldName": "aceptaDeclaracion",
     "description": "Confirmación de veracidad",
     "fieldType": "CHECKBOX",
+    "required": false,
     "options": []
   }
 ]
@@ -465,12 +500,14 @@ Ejemplos recomendados por ActionType:
     "fieldName": "codigoPredio",
     "description": "Código catastral",
     "fieldType": "TEXT",
+    "required": true,
     "options": []
   },
   {
     "fieldName": "consumoEstimado",
     "description": "Consumo mensual estimado",
     "fieldType": "NUMBER",
+    "required": false,
     "options": []
   }
 ]
@@ -509,13 +546,8 @@ Ejemplos recomendados por ActionType:
 
 1. NOTIFICATION
 
-- UI mínima recomendada: plantilla de mensaje y canal.
-- Recomendación de payload: formSchema con campos de asunto/mensaje/canal destino.
-
-1. OTHER
-
-- UI libre pero validada por esquema.
-- Debe respetar la estructura base de formSchema y no enviar shape arbitrario.
+- UI mínima recomendada: templateId, destinatario, canal y plantilla de mensaje.
+- Recomendación de payload: formSchema con `templateId` (NUMBER entero positivo), `destinatario`, `canal`, `asunto`, `mensaje`.
 
 ## 6.3) Nodos DECISION: comportamiento funcional esperado
 
@@ -545,6 +577,7 @@ Ejemplos recomendados por ActionType:
 - No mostrar como editables al usuario final campos internos: type, category, id, parentId, group, isGroup.
 - No auto-guardar por cada tecla en Property Panel.
 - Solo enviar update STOMP cuando el usuario presiona "Aplicar cambios" (applyChanges=true).
+- En "Aplicar cambios", actualizar propiedades en GoJS usando `diagram.model.setDataProperty(...)` para asegurar que el cambio entre al snapshot STOMP.
 
 ## 8) Reglas anti-sobrescritura (obligatorio en frontend)
 

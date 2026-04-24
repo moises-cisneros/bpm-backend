@@ -1,119 +1,91 @@
 # BACKEND-AUDIT-REPORT
 
-Fecha: 2026-04-17
-Dirigido a: Equipo Frontend (Angular + GoJS)
-Ambito: Diseñador de Políticas - Fase 2 (WebSocket + REST)
+Fecha: 2026-04-24
+Dirigido a: Equipo Fullstack (Backend + Frontend)
+Ambito: Fase 3 - Acciones Dinamicas y Nodos de Decision
 
-## 0) Fallos detectados y corregidos
+## 1) Auditoria solicitada (revisión cruzada)
 
-1. Error HTTP 403 en /api/v1/policies/drafts/{id}
+1. ¿El formSchema valida tipos de datos antes de guardar?
 
-- Causa detectada: doble restricción en seguridad para rutas de políticas (regla por rol ADMIN en filtro HTTP + anotación @PreAuthorize en controlador), generando rechazo en escenarios de JWT válido sin coincidencia de rol esperado.
-- Corrección aplicada: rutas /api/v1/policies/\*\* ajustadas a autenticación HTTP (authenticated()) en SecurityConfig y retiro del bloqueo global por rol en el controlador REST de políticas.
-- Mejora adicional: habilitación explícita de OPTIONS para preflight CORS.
+- Estado: Parcialmente resuelto con enforcement estructural.
+- Evidencia:
+  - `FormSchemaEnforcer` valida presencia/coherencia por `ActionType`.
+  - `REGISTER_DATA` fuerza campos maestros.
+  - `NOTIFICATION` ahora fuerza y normaliza `templateId` como entero positivo.
+  - `PolicyGraphValidatorService` ejecuta `formSchemaEnforcer.validate()` al publicar.
+- Riesgo residual:
+  - En modo DRAFT, el backend normaliza estructura pero no ejecuta validacion estricta de tipado de valor por campo para todos los casos antes de persistir cada update STOMP.
 
-1. Riesgo de inconsistencias id/\_id en DTO de detalle
+1. ¿La logica SI/NO esta protegida en capa de servicio o solo en Front?
 
-- Causa detectada: payloads históricos o integraciones parciales podían incluir \_id en lugar de id.
-- Corrección aplicada: normalización de identificadores para nodos y enlaces, priorizando id como propiedad limpia de salida para frontend.
+- Estado: Resuelto en ambas capas.
+- Evidencia:
+  - Frontend: `diagram-factory.ts` etiqueta automatico SI/NO y bloquea tercer enlace en condicionale.
+  - Backend: `PolicyGraphValidatorService.validateConditionalDecisionEdges` exige exactamente dos salidas con SI y NO para publicar.
+- Conclusion:
+  - El frontend mejora UX, pero la regla critica esta blindada por backend en publish.
 
-## 1) Hallazgos sobre envío de datos anidados
+1. ¿Se elimino toda referencia a OTHER?
 
-1. Riesgo de pérdida de propiedades por mapeo parcial
+- Estado: Resuelto funcionalmente.
+- Evidencia:
+  - Enum `ActionType` no contiene `OTHER`.
+  - Fallback de deserializacion mapea valores legacy/desconocidos a `FORM`.
+  - Contrato web actualizado sin `OTHER`.
+- Deuda:
+  - Falta migracion batch en MongoDB para documentos legacy con `actionType: "OTHER"`.
 
-- Si se serializa desde GoJS usando solo campos visibles en UI y no todo el nodo, se pueden perder campos de backend como group, parentId, size, width, height, actionType, conditions.
-- Impacto: inconsistencias de jerarquía y rechazo de update por backend.
+## 1.1) Nota de paridad (label unificado)
 
-1. Riesgo con propiedades dinámicas no incluidas en el DTO de frontend
+- Estado: Resuelto.
+- Evidencia:
+  - `Node.label` acepta alias legacy `actionName` y `nodeName` vía `@JsonAlias`, unificando el identificador visual a nivel DB/DTO.
+  - El frontend y el contrato móvil trabajan únicamente con `label`.
 
-- El backend acepta propiedades dinámicas, pero si el frontend rehidrata en objetos tipados estrictos y luego vuelve a enviar, puede omitir propiedades no tipadas.
-- Impacto: degradación progresiva del snapshot en cada guardado.
+## 2) Discrepancias con contrato y cambios recomendados
 
-1. Riesgo en estructuras anidadas vacías/null
+1. Contrato de tipado de formSchema en runtime DRAFT
 
-- formSchema, prerequisites y conditions pueden llegar como null, [], o payload mal tipado.
-- Impacto: UI puede romperse si asume siempre array/object no nulo.
+- Hallazgo:
+  - El contrato documenta tipado fuerte, pero el canal colaborativo en DRAFT prioriza no romper edición y normaliza en caliente.
+- Recomendacion:
+  - Agregar validacion incremental opcional en STOMP para reportar errores de tipado sin bloquear edición colaborativa.
 
-## 2) Advertencias sobre campos nulos en Fase 2
+1. Seguridad de payload de funcionario
 
-1. actionType y actionName
+- Hallazgo:
+  - La validacion de `formSchema` pertenece al diseño de politica (admin), pero se debe impedir que `ROLE_FUNCIONARIO` altere definicion de esquema en endpoints de tareas.
+- Recomendacion:
+  - En endpoints mobile de submit, validar solo `data/files` contra snapshot de politica activa y rechazar payload que intente inyectar estructura de schema.
 
-- Solo aplican a nodos ACTION.
-- En otros tipos deben considerarse null sin tratarlo como error de parseo.
+## 3) Estado actual de backend Fase 3
 
-1. conditions
+1. Persistencia de nodos
 
-- Solo aplica a nodos DECISION.
-- Puede llegar null si el usuario todavía no definió reglas de salida.
+- Se persisten: `label`, `actionType`, `formSchema`, `decisionType`, `loopCount`, `loc`, `size`, `width`, `height`, `group`, `parentId`.
 
-1. departmentId
+1. Ciclos LOOP
 
-- Solo aplica a SWIMLANE.
-- Puede existir departmentName sin departmentId en datos históricos.
+- `WorkflowStateMachine` aplica `loopCount` con guard de seguridad para evitar iteraciones infinitas.
 
-1. size, width, height
+1. Auditoria de entrada STOMP
 
-- El backend ahora soporta ambos enfoques.
-- Frontend debe priorizar una estrategia consistente:
-  - enviar size completo en formato "ancho alto", o
-  - enviar width y height explícitos,
-  - idealmente ambos para compatibilidad.
+- `PolicyDiagramController` registra conteos de ACTION y DECISION con loopCount para trazabilidad.
 
-## 3) Casos límite relevantes del ciclo de vida
+## 4) QA preventivo backend
 
-1. Publicar sin nodo START
+1. Logica
 
-- Resultado esperado: HTTP 400 con tipo /errors/policy-graph-invalid.
+- Riesgo: bucle infinito si `loopCount` llega inconsistente.
+- Mitigacion actual: validacion `loopCount > 0` + cap de seguridad en state machine.
 
-1. Publicar sin nodo END
+1. Seguridad
 
-- Resultado esperado: HTTP 400 con tipo /errors/policy-graph-invalid.
+- Riesgo: actor no admin intentando inyectar schema por canal no autorizado.
+- Mitigacion actual: rutas de diseñador protegidas con `ROLE_ADMIN`; falta reforzar validacion de submit mobile contra schema activo.
 
-1. Publicar política ya publicada
+1. Carrera
 
-- Resultado esperado: HTTP 409 con tipo /errors/policy-not-editable.
-
-1. Intentar editar por STOMP una política PUBLISHED
-
-- Resultado esperado: rechazo de actualización (conflicto de edición).
-
-1. Enviar snapshot vacío sin intención de limpiar
-
-- Si ya existe grafo persistido y isClearAll != true, el backend rechaza update.
-
-## 4) Recomendaciones operativas para Frontend
-
-Advertencia obligatoria:
-
-"El backend devuelve los datos crudos. Es responsabilidad del frontend inyectar propiedades específicas de la librería gráfica (como isGroup: true para los Swimlanes) antes de dárselos al motor de GoJS".
-
-1. Carga inicial
-
-- Consumir primero GET /api/v1/policies/drafts/{id} para edición.
-- Habilitar canal STOMP solo después de hidratar el diagrama.
-
-1. Normalización previa al envío
-
-- Garantizar nodes y edges como arrays válidos.
-- Forzar null explícito para campos opcionales no usados.
-
-1. Swimlanes
-
-- Mantener sincronizados group y parentId en nodos hijos.
-- Al cambiar departamento, enviar departmentId actualizado del SWIMLANE.
-
-1. Decisiones
-
-- Asegurar conditions coherentes con cantidad de salidas del nodo DECISION.
-
-1. Publicación
-
-- Mostrar lista de errores del backend al publicar (property errors en ProblemDetail) y no ocultar detalles de validación.
-
-## 5) Acciones sugeridas de verificación rápida en Frontend
-
-1. Redimensionar swimlane solo a lo ancho y confirmar round-trip de size/width/height.
-2. Cambiar departmentId de una swimlane y validar persistencia tras recarga.
-3. Crear ACTION con actionType/actionName, guardar por STOMP y recargar por REST.
-4. Crear DECISION con conditions, guardar y verificar que no se pierde la lista.
-5. Intentar publicar sin START o END y validar manejo visual de errores.
+- Riesgo: colision entre edicion de propiedades y sincronizacion geometrica concurrente.
+- Mitigacion actual: debounce/throttle/dirty-checking; recomendado versionado optimista en Fase 4.

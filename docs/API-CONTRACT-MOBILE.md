@@ -1,169 +1,115 @@
-# API Contract Mobile (Flutter)
+# API-CONTRACT-MOBILE
 
-Version: 2026-04-12
-Base URL REST: http://localhost:8080
-WebSocket endpoint: ws://localhost:8080/ws
+Version: 2026-04-23 (Fase 3)
+Base URL: http://localhost:8080/api/v1/mobile
+Tipado cliente: estricto (Freezed + JsonSerializable)
 
-Este documento resume los endpoints para la app mobile de funcionarios.
+Este contrato define la integracion de Flutter con el motor BPM para render dinamico de tareas y envio de resultados.
 
-## 1) Autenticacion
+## 1) Protocolo general
 
-### POST /api/v1/auth/login
+1. Auth
 
-Uso: obtener JWT del funcionario para consumir tareas.
+- Header obligatorio: Authorization: Bearer <JWT>
+- Rol esperado de ejecucion: ROLE_FUNCIONARIO
 
-Request:
+1. Regla de versionado funcional
 
-```json
-{
-  "email": "medicion@bpm.com",
-  "password": "func123"
-}
-```
+- El cliente no debe cachear schema indefinidamente.
+- El server puede rechazar submit si la version activa de politica difiere del schema local.
 
-Response 200:
+## 2) Endpoints clave para Flutter
 
-```json
-{
-  "token": "<jwt>",
-  "email": "medicion@bpm.com",
-  "role": "ROLE_FUNCIONARIO",
-  "fullName": "Funcionario Medicion"
-}
-```
+### GET /tasks/{id}/render
 
-## 2) Tablero Pull de tareas disponibles
+Uso:
 
-### GET /api/v1/tasks/available
+- Obtener definicion dinamica de tarea para construir DynamicFormWidget.
 
-Auth: Bearer JWT (ROLE_FUNCIONARIO o ROLE_ADMIN)
-Uso: listar tareas AVAILABLE del departamento del usuario autenticado.
-
-Headers:
-
-- Authorization: Bearer <JWT>
-
-Response 200:
-
-```json
-[
-  {
-    "instanceId": "6630a1f2e4b0c8a1d2e3f4a5",
-    "taskId": "d290f1ee-6c54-4b01-90e6-d701748f0851",
-    "nodeId": "b5c7d8e9-1234-5678-9abc-def012345678",
-    "departmentName": "Medicion",
-    "clientName": "Juan Perez",
-    "policyName": "Instalar Medidor",
-    "status": "AVAILABLE",
-    "availableAt": "2026-04-12T14:30:00Z"
-  }
-]
-```
-
-Sin resultados:
-
-```json
-[]
-```
-
-## 3) Reclamar tarea
-
-### POST /api/v1/tasks/{taskId}/claim
-
-Auth: Bearer JWT (ROLE_FUNCIONARIO o ROLE_ADMIN)
-Uso: autoasignar una tarea AVAILABLE de su departamento.
-
-Headers:
-
-- Authorization: Bearer <JWT>
-
-Response 200:
+Response 200 (ejemplo):
 
 ```json
 {
-  "instanceId": "6630a1f2e4b0c8a1d2e3f4a5",
   "taskId": "d290f1ee-6c54-4b01-90e6-d701748f0851",
-  "assigneeId": "medicion@bpm.com",
-  "departmentName": "Medicion",
-  "status": "IN_PROGRESS",
-  "message": "Tarea reclamada correctamente"
+  "actionType": "FORM",
+  "schema": [
+    {
+      "fieldName": "numeroSolicitud",
+      "description": "Numero unico del tramite",
+      "fieldType": "TEXT",
+      "required": true,
+      "options": []
+    }
+  ],
+  "instructions": "Complete la informacion obligatoria antes de enviar"
 }
 ```
 
-Response 409 (ejemplo):
+Notas:
 
-- La tarea ya fue reclamada por otro funcionario.
-- El departamento del usuario no coincide.
+- `actionType` define renderer mobile (`FORM`, `UPLOAD_DOCUMENT`, `REGISTER_DATA`, `APPROVAL`, `NOTIFICATION`).
+- `schema` se usa para inflar DynamicFormWidget.
 
-## 4) Completar tarea
+### POST /tasks/{id}/submit
 
-### PATCH /api/v1/tasks/{taskId}/complete
+Uso:
 
-Auth: Bearer JWT (ROLE_FUNCIONARIO o ROLE_ADMIN)
-Uso: completar una tarea IN_PROGRESS enviando formData.
+- Enviar datos capturados y adjuntos de evidencia.
 
-Request:
+Request body (ejemplo):
 
 ```json
 {
-  "formData": {
-    "approved": true,
-    "comment": "Aprobado en sitio"
-  }
+  "data": {
+    "field_id": "value"
+  },
+  "files": [
+    "base64_or_multipart"
+  ]
 }
 ```
 
-Response 200:
+Response 200 (ejemplo):
 
 ```json
 {
-  "instanceId": "6630a1f2e4b0c8a1d2e3f4a5",
   "taskId": "d290f1ee-6c54-4b01-90e6-d701748f0851",
-  "taskStatus": "COMPLETED",
-  "instanceStatus": "ACTIVE",
+  "status": "COMPLETED",
   "message": "Tarea completada"
 }
 ```
 
-## 5) WebSocket STOMP para notificaciones por departamento
+## 3) Codigos de estado especificos
 
-### Handshake
+1. 409 Conflict
 
-- Endpoint: /ws (SockJS habilitado)
-- Header STOMP requerido en CONNECT:
-  - Authorization: Bearer <JWT>
+- Tarea ya procesada o reclamada por otro actor (escenario de latencia).
 
-### Seguridad de contexto STOMP
+1. 422 Unprocessable Entity
 
-- La autenticacion del CONNECT se propaga a los hilos boundChannel del broker.
-- Sin Authorization en CONNECT, los controladores MessageMapping protegidos fallan por falta de Authentication.
+- El payload enviado no coincide con el `formSchema` activo de la politica.
 
-### Suscripcion de notificaciones
+1. 503 Service Unavailable
 
-- SUBSCRIBE /topic/tickets/{departmentName}
-- Validacion: el claim departmentName del JWT debe coincidir con el canal.
+- Motor de estados recalculando flujo o dependencia temporalmente no disponible.
+- Recomendacion cliente: reintento exponencial con backoff.
 
-Payload de notificacion (emitido por workflow):
+## 4) Reglas de seguridad y consistencia
 
-```json
-{
-  "instanceId": "6630a1f2e4b0c8a1d2e3f4a5",
-  "taskId": "d290f1ee-6c54-4b01-90e6-d701748f0851",
-  "departmentName": "Medicion",
-  "clientName": "Juan Perez",
-  "policyName": "Instalar Medidor",
-  "availableAt": "2026-04-12T14:30:00Z"
-}
-```
+1. El cliente solo envia `data` y `files`.
+2. Cualquier intento de inyectar/modificar schema desde mobile debe ser ignorado y/o rechazado.
+3. El backend valida que el submit respete el schema activo y la asignacion de tarea.
 
-## 6) CORS y emulador Flutter
+## 5) Recomendacion Freezed (Flutter)
 
-Para pruebas web/multiplataforma se aceptan origenes dinamicos relevantes:
+Modelos sugeridos:
 
-- http://localhost:\*
-- http://127.0.0.1:\*
-- http://10.0.2.2:\*
+1. `TaskRenderResponse`
+2. `DynamicFieldSchema`
+3. `TaskSubmitRequest`
+4. `ApiProblemDetail`
 
-Nota Android emulador:
+Para resiliencia:
 
-- 10.0.2.2 apunta al host local desde el emulador.
+1. Mapear `422` y `409` a estados de UI recuperables.
+2. En `503`, habilitar cola local temporal y retry exponencial.

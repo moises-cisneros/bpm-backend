@@ -2,7 +2,7 @@
 
 > **Fuente única de verdad** para Frontend (Angular) y Mobile (Flutter).  
 > Cubre: endpoint REST del proxy IA + flujo interno hacia microservicio FastAPI.  
-> Última actualización: 2026-04-12. Base URL: `http://localhost:8080`  
+> Última actualización: 2026-04-24. Base URL: `http://localhost:8080`  
 > FastAPI (inaccesible desde el exterior): `http://localhost:8000`
 
 ---
@@ -109,6 +109,7 @@ Genera un comando de modificación del diagrama BPM usando Inteligencia Artifici
 | `availableDepartments` | Proyección de nodos tipo `SWIMLANE` de la política |
 
 Header añadido automáticamente por Spring Boot a la llamada a FastAPI:
+
 ```
 X-Internal-Token: bpm-internal-secret-2026-fastapi
 ```
@@ -323,6 +324,25 @@ Test script:
 | `X-Internal-Token` | ❌ NUNCA | Spring Boot automáticamente en la llamada a FastAPI |
 | `prompt` | ✅ Sí | El admin vía Angular/Flutter |
 | `policyId` | ✅ Sí | El admin vía Angular/Flutter |
+
+---
+
+## Diseñador (Angular + GoJS) — Semántica de “Aplicar cambios”
+
+El panel de propiedades trabaja con **edición local** y un commit explícito para persistencia/sincronización.
+
+### Reglas
+
+1. **Cambios no aplicados**: mientras el admin no presione “Aplicar cambios”, el estado NO se persiste en MongoDB ni se transmite por STOMP.
+2. **Aplicar cambios**: al confirmar, el frontend:
+   - Actualiza el `GoJS model` con `setDataProperty(...)` dentro de una transacción.
+   - Emite un snapshot con `applyChanges=true`.
+   - Publica inmediatamente vía STOMP `SEND /app/diagram/{policyId}/update` (flush) para sincronizar a todos los admins en `/topic/diagram/{policyId}`.
+3. **Validaciones mínimas (UX)**:
+   - `label` no vacío.
+   - `ACTION + FORM` requiere al menos 1 field en `formSchema`.
+   - `DECISION + LOOP` requiere `loopCount >= 1`.
+   - Cambiar `ActionType` o `DecisionType` muestra advertencia y requiere confirmación explícita (checkbox) por impacto potencial en el avance del flujo.
 
 ---
 

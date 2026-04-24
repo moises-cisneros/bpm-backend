@@ -28,6 +28,10 @@ public class FormFieldSchema {
     @JsonAlias({"FieldType", "field_type"})
     private FormFieldType fieldType;
 
+    /** Indica si el campo es obligatorio para el funcionario. */
+    @Builder.Default
+    private boolean required = false;
+
     /** Solo aplica para fieldType == DROPDOWN. */
     @Builder.Default
     @JsonAlias({"Options", "field_options"})

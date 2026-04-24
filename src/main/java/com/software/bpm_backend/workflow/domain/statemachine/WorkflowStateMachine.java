@@ -1,5 +1,6 @@
 package com.software.bpm_backend.workflow.domain.statemachine;
 
+import com.software.bpm_backend.policy.domain.model.DecisionType;
 import com.software.bpm_backend.policy.domain.model.Edge;
 import com.software.bpm_backend.policy.domain.model.Node;
 import com.software.bpm_backend.policy.domain.model.NodeType;
@@ -34,11 +35,15 @@ import java.util.UUID;
  * 6. Si todos los TaskRecord están COMPLETED/SKIPPED → cerrar instancia
  *
  * Manejo de ciclos (ARCHITECTURE §3.3): se crea un nuevo TaskRecord con nuevo id.
+ * Guard de seguridad: loopCount capádo en MAX_LOOP_COUNT para evitar bucles infinitos.
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class WorkflowStateMachine {
+
+    /** Cap máximo de iteraciones para evitar bucles infinitos por misconfiguración. */
+    private static final int MAX_LOOP_COUNT = 100;
 
     private final ProcessInstanceRepository instanceRepository;
     private final PolicyRepository policyRepository;
@@ -70,22 +75,32 @@ public class WorkflowStateMachine {
         currentTask.setCompletedAt(Instant.now());
 
         // Paso 2 y 3: Obtener aristas salientes y evaluar condiciones
-        List<Edge> outgoingEdges = policy.getEdges().stream()
-                .filter(edge -> edge.getSourceNodeId().equals(currentTask.getNodeId()))
-                .filter(edge -> conditionEvaluator.evaluate(edge.getCondition(), formData))
-                .toList();
+        Node currentNode = findNode(policy.getNodes(), currentTask.getNodeId()).orElse(null);
 
-        // Paso 4 y 5: Para cada nodo destino elegible, verificar prerrequisitos
-        for (Edge edge : outgoingEdges) {
-            String targetNodeId = edge.getTargetNodeId();
+        // --- Lógica de ciclos para nodos DECISION LOOP (CONTEXT.MD §3.B) ---
+        if (currentNode != null
+                && currentNode.getType() == NodeType.DECISION
+                && currentNode.getDecisionType() == DecisionType.LOOP) {
+            handleLoopDecision(currentNode, records, policy);
+        } else {
+            // Flujo estándar: evaluar aristas salientes
+            List<Edge> outgoingEdges = policy.getEdges().stream()
+                    .filter(edge -> edge.getSourceNodeId().equals(currentTask.getNodeId()))
+                    .filter(edge -> conditionEvaluator.evaluate(edge.getCondition(), formData))
+                    .toList();
 
-            Node targetNode = findNode(policy.getNodes(), targetNodeId).orElse(null);
-            if (targetNode == null || targetNode.getType() == NodeType.SWIMLANE) {
-                continue;
-            }
+            // Paso 4 y 5: Para cada nodo destino elegible, verificar prerrequisitos
+            for (Edge edge : outgoingEdges) {
+                String targetNodeId = edge.getTargetNodeId();
 
-            if (prerequisitesMet(targetNode.getPrerequisites(), records)) {
-                activateOrResetTask(records, targetNode, instance.getPolicyId(), policy);
+                Node targetNode = findNode(policy.getNodes(), targetNodeId).orElse(null);
+                if (targetNode == null || targetNode.getType() == NodeType.SWIMLANE) {
+                    continue;
+                }
+
+                if (prerequisitesMet(targetNode.getPrerequisites(), records)) {
+                    activateOrResetTask(records, targetNode, instance.getPolicyId(), policy);
+                }
             }
         }
 
@@ -197,5 +212,83 @@ public class WorkflowStateMachine {
         return findNode(policy.getNodes(), node.getParentId())
                 .map(Node::getDepartmentName)
                 .orElse("Sin departamento");
+    }
+
+    /**
+     * Maneja la lógica de ciclos para nodos DECISION de tipo LOOP (CONTEXT.MD §3.B).
+     *
+     * Algoritmo:
+     * 1. Buscar las aristas salientes del nodo LOOP.
+     * 2. Identificar el enlace "loop-back" (el que apunta a un nodo ya visitado)
+     *    y el enlace "exit" (el que avanza hacia adelante).
+     * 3. Contar cuántos TaskRecords COMPLETED existen para el nodo destino del loop-back.
+     * 4. Si completedCount < loopCount → re-encolar (crear nuevo TaskRecord para loop-back target).
+     * 5. Si completedCount >= loopCount → avanzar por el enlace de salida.
+     *
+     * Guard de seguridad: loopCount se capa en MAX_LOOP_COUNT.
+     */
+    private void handleLoopDecision(Node decisionNode, List<TaskRecord> records, Policy policy) {
+        int loopCount = decisionNode.getLoopCount() != null
+                ? Math.min(decisionNode.getLoopCount(), MAX_LOOP_COUNT)
+                : 1;
+
+        List<Edge> outgoingEdges = policy.getEdges().stream()
+                .filter(edge -> edge.getSourceNodeId().equals(decisionNode.getId()))
+                .toList();
+
+        if (outgoingEdges.size() != 2) {
+            log.warn("Nodo LOOP '{}' debe tener exactamente 2 aristas salientes, tiene {}.",
+                    decisionNode.getId(), outgoingEdges.size());
+            return;
+        }
+
+        // Identificar loop-back vs exit: el loop-back es la arista cuyo target ya tiene
+        // al menos un TaskRecord previo (nodo ya visitado).
+        Edge loopBackEdge = null;
+        Edge exitEdge = null;
+
+        for (Edge edge : outgoingEdges) {
+            boolean targetAlreadyVisited = records.stream()
+                    .anyMatch(r -> r.getNodeId().equals(edge.getTargetNodeId()));
+            if (targetAlreadyVisited && loopBackEdge == null) {
+                loopBackEdge = edge;
+            } else {
+                exitEdge = edge;
+            }
+        }
+
+        // Si no se puede determinar, usar heurística: primera arista = loop-back
+        if (loopBackEdge == null || exitEdge == null) {
+            loopBackEdge = outgoingEdges.get(0);
+            exitEdge = outgoingEdges.get(1);
+        }
+
+        // Variables efectivamente finales para uso en lambdas
+        final Edge resolvedLoopBackEdge = loopBackEdge;
+        final Edge resolvedExitEdge = exitEdge;
+
+        // Contar iteraciones completadas del nodo destino del loop-back
+        long completedIterations = records.stream()
+                .filter(r -> r.getNodeId().equals(resolvedLoopBackEdge.getTargetNodeId()))
+                .filter(r -> r.getStatus() == TaskStatus.COMPLETED)
+                .count();
+
+        if (completedIterations < loopCount) {
+            // Re-encolar: crear nuevo TaskRecord para el target del loop-back
+            Node loopTarget = findNode(policy.getNodes(), resolvedLoopBackEdge.getTargetNodeId()).orElse(null);
+            if (loopTarget != null) {
+                log.info("LOOP '{}': iteración {}/{}, re-encolando nodo '{}'.",
+                        decisionNode.getId(), completedIterations + 1, loopCount, loopTarget.getId());
+                activateOrResetTask(records, loopTarget, policy.getId(), policy);
+            }
+        } else {
+            // Romper ciclo: avanzar por la arista de salida
+            Node exitTarget = findNode(policy.getNodes(), resolvedExitEdge.getTargetNodeId()).orElse(null);
+            if (exitTarget != null) {
+                log.info("LOOP '{}': ciclo completado ({}/{}), avanzando a nodo '{}'.",
+                        decisionNode.getId(), completedIterations, loopCount, exitTarget.getId());
+                activateOrResetTask(records, exitTarget, policy.getId(), policy);
+            }
+        }
     }
 }

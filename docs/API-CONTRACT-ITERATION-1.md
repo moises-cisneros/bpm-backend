@@ -166,13 +166,16 @@ curl -s -X POST http://localhost:8080/api/v1/auth/login \
 3. **Headers:**
    - `Content-Type: application/json`
 4. **Body → raw → JSON:**
+
    ```json
    {
      "email": "medicion@bpm.com",
      "password": "func123"
    }
    ```
+
 5. **Test script** (guardar token automáticamente):
+
    ```javascript
    if (pm.response.code === 200) {
      const json = pm.response.json();
@@ -363,6 +366,7 @@ Auto-asignación atómica de una tarea al funcionario autenticado. Usa `findAndM
 ```
 
 > **Cuándo ocurre esto:**  
+>
 > - Otro funcionario reclamó la tarea milisegundos antes (condición de carrera resuelta por `findAndModify`).  
 > - La tarea no está en estado `AVAILABLE` (ya en `IN_PROGRESS`, `COMPLETED`, etc.).  
 > - El `departmentName` del JWT del funcionario no coincide con el de la tarea.
@@ -411,6 +415,7 @@ curl -s -X POST http://localhost:8080/api/v1/tasks/TASK_ID/claim \
    - `JWT_TOKEN` → obtenido del endpoint de login
    - `TASK_ID` → obtenido del endpoint `/available`
 6. **Test script** para validar atomicidad:
+
    ```javascript
    if (pm.response.code === 200) {
      const json = pm.response.json();

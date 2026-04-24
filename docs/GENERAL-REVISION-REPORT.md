@@ -1,72 +1,97 @@
-# GENERAL-REVISION-REPORT
+# GENERAL-REVISION-REPORT.md — Reporte de Deuda Técnica y Revisión
 
-Fecha: 2026-04-17
-Ámbito: Integración final Backend + Frontend (Fase 2)
+**Proyecto:** BPM Platform — Parcial1-SW1-2026  
+**Fecha de Revisión:** 2026-04-24  
+**Fase:** 3 — Acciones Dinámicas y Nodos de Decisión  
+**Estado:** ✅ Implementación completada + hotfix de sincronización aplicado
 
-## Resumen Ejecutivo
+---
 
-1. Bug crítico resuelto: 403 Forbidden en guardado/edición
+## 1. Resumen Ejecutivo
 
-- Se verificó y reforzó la configuración CORS en backend para métodos PUT, POST y OPTIONS.
-- Se dejó explícito soporte de cabeceras de autenticación y contenido usadas por Angular.
-- Se agregaron logs de auditoría en errores 403 para identificar método, path y causa exacta.
+La Fase 3 consolidó la lógica de acciones dinámicas con `formSchema` polimórfico,
+la eliminación de `ActionType.OTHER`, la unificación de `label` y
+la lógica de ciclos con `loopCount` en el `WorkflowStateMachine`.
 
-1. Bug crítico resuelto: visibilidad de swimlanes/nodos en el lienzo
+Además, se cerró un hotfix crítico de sincronización entre panel Angular y modelo GoJS:
 
-- Frontend mantiene la hidratación defensiva de nodos (category/type, size/width/height, fallback de departmentName).
-- Se confirma que la inyección de isGroup en frontend sigue siendo funcional para GoJS.
-- Backend ahora normaliza también la bandera isGroup para swimlanes, reduciendo riesgo de deriva entre capas.
+- al confirmar en "Aplicar cambios", `actionType` se aplica sobre el `nodeData` seleccionado mediante `setDataProperty`,
+- `toBackendNode` envía explícitamente `actionType`, `formSchema` y `loopCount`,
+- la geometría (`loc`, `size`, `width`, `height`) ya no se pierde por normalización parcial,
+- el backend audita conteos de nodos `ACTION` y `DECISION` con `loopCount` para trazabilidad.
 
-1. Bug crítico resuelto: modelo de datos y trazabilidad de recuperación
+Con esto, **las posiciones y los tipos de acción quedan persistentes de extremo a extremo** (UI -> STOMP -> MongoDB -> rehidratación).
 
-- Se añadió isGroup como campo explícito en el modelo Node para coherencia entre DTO persistido y cliente.
-- Se normaliza isGroup en lectura y en updates STOMP (swimlane=true, no-swimlane=false).
-- Se incorporó logging explícito cuando una policy no puede recuperarse en MongoDB (incluye policyId).
+## 1.1 Garantía de Persistencia (Posición + ActionType)
 
-## Decisiones de Arquitectura
+1. El panel lateral edita estado local y solo confirma al aplicar, evitando sobrescrituras parciales.
+2. GoJS registra cambios reales en modelo (`setDataProperty`) para que el listener emita snapshot correcto.
+3. El snapshot enviado incluye campos geométricos completos y metadatos de acción/decisión.
+4. `PolicyDiagramController` normaliza jerarquía y geometría antes de persistir.
+5. MongoDB conserva `actionType`, `formSchema`, `loopCount`, `loc`, `size`, `width` y `height` dentro del nodo embebido.
 
-1. Persistencia de estado del Sidebar principal en localStorage
+---
 
-- Decisión: persistir solo el estado expandido/contraído del menú principal de navegación.
-- Justificación:
-  - Evita recalcular intención del usuario en cada navegación.
-  - Mejora ergonomía del área de trabajo (especialmente en diseñador) al colapsar el menú principal.
-  - No introduce dependencia de backend para preferencia puramente visual.
+## 2. Cambios Implementados en Fase 3
 
-1. Sanitización de GroupKeys y jerarquía
+| Componente | Cambio | Impacto |
+|------------|--------|---------|
+| `ActionType.java` | Eliminación de `OTHER`, `@JsonCreator` con fallback a `FORM` | Migración transparente de datos legacy |
+| `Node.java` | Unificación definitiva del identificador: `label` con `@JsonAlias({"actionName","nodeName"})` | Paridad DB/DTO con payloads legacy |
+| `FormFieldSchema.java` | Nuevo campo `required` (boolean, default false) | Soporte para formularios con campos obligatorios |
+| `FormSchemaEnforcer.java` | **Nuevo servicio** de normalización polimórfica | Inyección de campos maestros para REGISTER_DATA, validación estructural |
+| `DiagramPersistenceCoordinator.java` | Integración de `FormSchemaEnforcer` en pipeline de persistencia | Garantía de integridad pre-MongoDB |
+| `PolicyGraphValidatorService.java` | Validación de `actionType != null` en nodos ACTION + `formSchemaEnforcer.validate()` | Rechazo en publish de nodos mal configurados |
+| `WorkflowStateMachine.java` | Lógica de ciclos LOOP con `loopCount`, guard anti-infinito (cap 100) | Re-encolamiento de tareas en flujos iterativos |
+| `designer.models.ts` | Eliminación de `actionName`, campo `required` en `FormSchemaField` | Paridad con backend |
+| `realtime.models.ts` | Eliminación de `actionName` de `DiagramNode` | Limpieza de contrato |
+| `property-sidebar.component.ts` | Refactorización mayor: sin `OTHER`, modales reactivos por tipo, campo `required` | UX alineada con semántica del modelo |
+| `canvas.component.ts` | `publishCurrentSnapshot()` para forzar snapshot applyChanges | Evita casos donde GoJS no dispara ModelChanged y el backend ignora el update |
+| `canvas.component.ts` | Default `PoolMaster.loc="0 0"` al hidratar | Evita render indeterminado/invisible en Pool/Lanes con data legacy |
+| `diagram-factory.ts` | `Group.locationSpot=TopLeft` para Pool/Lane | Render determinístico y resize consistente desde la pared izquierda |
+| `PolicyDiagramController.java` | Auditoría ampliada con conteo de `ACTION` y `DECISION` con `loopCount` | Trazabilidad operativa de payload Fase 3 |
+| `Node.java` | Alias de deserialización para campos Fase 3 (`actionType`, `decisionType`, `loopCount`, `formSchema`) | Robustez al recibir payloads heterogéneos |
 
-- Decisión: normalizar group/parentId/isGroup en backend y frontend.
-- Justificación:
-  - Evita snapshots inconsistentes que rompan el render o la persistencia.
-  - Asegura que swimlanes se comporten como grupos lógicos incluso con datos históricos parciales.
-  - Reduce riesgo de pérdida jerárquica en round-trip REST/STOMP.
+---
 
-## Checklist de Estabilidad
+## 3. Deuda Técnica Identificada
 
-Estado actual:
+### 3.1 Pendiente para Fase 4
 
-- [x] CORS backend habilitado para GET/POST/PUT/PATCH/DELETE/OPTIONS.
-- [x] Headers de autenticación permitidos para Angular.
-- [x] Guardado de borrador con JWT en frontend alineado con contrato.
-- [x] Normalización de ids legacy (_id -> id) en frontend para carga de diagrama.
-- [x] isGroup normalizado para swimlanes en backend (lectura y persistencia STOMP).
-- [x] Sidebar colapsable ubicado únicamente en menú principal (Inicio/Políticas/KPI/Cerrar sesión).
-- [x] Sidebar del diseñador revertido a estado no colapsable.
+| ID | Deuda | Prioridad | Descripción |
+|----|-------|-----------|-------------|
+| DT-001 | **Aprobación multi-nivel** | Alta | La lógica de APPROVAL actual soporta un solo nivel de aprobación. Para políticas complejas se requiere un sistema de cadena de aprobación con N aprobadores jerárquicos. El modelo actual solo tiene `instruccionAprobacion` y `decisionAprobacion`. |
+| DT-002 | **Versionado optimista en DiagramPersistenceCoordinator** | Media | Existe riesgo de colisión si el Admin edita propiedades mientras el WebSocket sincroniza la geometría. Se debe implementar un campo `version` con CAS (Compare-And-Swap) en MongoDB para prevenir sobrescrituras concurrentes. |
+| DT-003 | **Migración de datos legacy** | Media | Documentos MongoDB con `actionType: "OTHER"` son deserializados automáticamente como `FORM` vía `@JsonCreator`, pero no se actualizan in-place. Se requiere un script de migración batch para limpiar datos legacy. |
+| DT-004 | **Validación de formSchema en mobile (Flutter)** | Baja | El campo `required` en `FormFieldSchema` es metadata informativa actualmente. El cliente Flutter debe implementar validación en tiempo real basada en este campo. |
+| DT-005 | **Notificaciones multi-canal** | Baja | El esquema de NOTIFICATION soporta canales (EMAIL, PUSH, SMS) pero la integración real con proveedores de notificación no existe aún. Solo se persiste la configuración. |
+| DT-006 | **Audit trail de ciclos** | Baja | Cada iteración de un LOOP crea un nuevo `TaskRecord` con UUID único, pero no hay un campo explícito `iterationIndex` para facilitar reporting y auditoría de ciclos. |
 
-Sincronización WebSocket:
+### 3.2 Riesgos Técnicos Activos
 
-- Se mantiene debounce y control de payload vacío en frontend.
-- Se mantiene coalescing/throttle/dirty-checking en DiagramPersistenceCoordinator.
-- Se mantiene rechazo de sobreescritura accidental con snapshot vacío en backend.
+| ID | Riesgo | Probabilidad | Mitigación Actual |
+|----|--------|-------------|-------------------|
+| RT-001 | **Bucles infinitos por loopCount** | Baja | Guard de seguridad: cap máximo de 100 iteraciones en `WorkflowStateMachine.MAX_LOOP_COUNT`. Validación en publicación: `loopCount > 0`. |
+| RT-002 | **Pérdida de formSchema por payload vacío** | Baja | Escudo anti-sobreescritura en `PolicyDiagramController`: rechaza payloads vacíos si el grafo persistido tiene contenido. |
+| RT-003 | **Inconsistencia de jerarquía group/parentId** | Baja | `normalizeHierarchy()` sincroniza group ↔ parentId antes de persistir. `hasHierarchyInconsistencies()` rechaza snapshots con group ≠ parentId. |
 
-Recomendaciones de despliegue:
+---
 
-1. Validar app.cors.allowed-origins por ambiente (dev/stage/prod) sin comodines innecesarios.
-2. Monitorear logs de [HTTP 403] y [POLICY READ] durante pruebas de humo para detectar JWT inválido o policyId inexistente.
-3. Ejecutar smoke test funcional con política real (incluyendo el id 69e28b38b141f5d629e83509):
-   - Cargar draft
-   - Editar propiedades rápidas
-   - Guardar borrador
-   - Recargar editor
-   - Publicar
-4. Mantener trazas STOMP en nivel INFO/DEBUG durante la primera ventana de estabilización post-despliegue.
+## 4. Cobertura de Testing
+
+| Tipo de Verificación | Estado | Detalle |
+|---------------------|--------|---------|
+| Compilación Backend (mvn compile) | ✅ Pasó | Sin errores de compilación |
+| Compilación Frontend (ng build) | ✅ Pasó | Sin errores; warnings pre-existentes (CSS budget, ESM) |
+| Tests unitarios backend | ⏳ Pendiente | No hay suite de tests unitarios configurada actualmente |
+| Tests e2e frontend | ⏳ Pendiente | No hay suite de tests e2e configurada actualmente |
+| Validación manual de UI | ⏳ Pendiente | Requiere ejecución local del diseñador |
+
+---
+
+## 5. Recomendaciones para Fase 4
+
+1. **Implementar test suite**: Crear tests unitarios para `FormSchemaEnforcer`, `PolicyGraphValidatorService` y `WorkflowStateMachine.handleLoopDecision()`.
+2. **Migración de datos**: Ejecutar script de migración para actualizar documentos legacy con `actionType: OTHER` → `FORM`.
+3. **Versionado optimista**: Agregar campo `version` a `Policy` y usar `@Version` de Spring Data para prevenir concurrencia destructiva.
+4. **Aprobación multi-nivel**: Extender `APPROVAL` con un array de `approvalSteps` que soporte cadenas de N aprobadores.

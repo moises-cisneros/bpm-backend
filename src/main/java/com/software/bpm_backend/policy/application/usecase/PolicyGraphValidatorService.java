@@ -1,11 +1,13 @@
 package com.software.bpm_backend.policy.application.usecase;
 
+import com.software.bpm_backend.policy.domain.model.ActionType;
 import com.software.bpm_backend.policy.domain.model.Edge;
 import com.software.bpm_backend.policy.domain.model.DecisionType;
 import com.software.bpm_backend.policy.domain.model.Node;
 import com.software.bpm_backend.policy.domain.model.NodeCategory;
 import com.software.bpm_backend.policy.domain.model.NodeType;
 import com.software.bpm_backend.policy.domain.model.Policy;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -17,7 +19,10 @@ import java.util.Locale;
 import java.util.Set;
 
 @Service
+@RequiredArgsConstructor
 public class PolicyGraphValidatorService {
+
+    private final FormSchemaEnforcer formSchemaEnforcer;
 
     public List<String> validate(Policy policy) {
         List<String> errors = new ArrayList<>();
@@ -201,6 +206,18 @@ public class PolicyGraphValidatorService {
                     && (node.getLoopCount() == null || node.getLoopCount() <= 0)) {
                 errors.add("El nodo DECISION de tipo LOOP '" + node.getId()
                         + "' debe declarar loopCount > 0.");
+            }
+
+            // Validar que nodos ACTION tengan actionType definido (CONTEXT.MD §2)
+            if (resolveNodeType(node) == NodeType.ACTION) {
+                if (node.getActionType() == null) {
+                    errors.add("El nodo ACTION '" + node.getId()
+                            + "' debe tener un actionType definido (FORM, UPLOAD_DOCUMENT, REGISTER_DATA, APPROVAL, NOTIFICATION).");
+                } else {
+                    // Validar coherencia del formSchema según actionType
+                    List<String> schemaErrors = formSchemaEnforcer.validate(node);
+                    errors.addAll(schemaErrors);
+                }
             }
         }
     }

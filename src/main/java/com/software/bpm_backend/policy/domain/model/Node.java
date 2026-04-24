@@ -47,7 +47,7 @@ public class Node {
     /** ID técnico del departamento para cambios de swimlane sin depender del nombre. */
     private String departmentId;
 
-    /** Si es nodo hijo, referencia al id del SWIMLANE padre. Null si es raíz. */
+    /** Si es nodo hijo, referencia al ID del SWIMLANE padre. Null si es raíz. */
     private String parentId;
 
     /** Compatibilidad GoJS: id del nodo grupo (swimlane) al que pertenece este nodo. */
@@ -69,33 +69,42 @@ public class Node {
     private Double height;
 
     /**
-     * Posición del nodo en formato GoJS "x y" (ej: "150 200").
+     * Posición del nodo en formato GoJS "x y" (ej.: "150 200").
      * Permite restaurar la posición exacta de cada nodo al recargar el diagrama.
      */
     private String loc;
 
+    /**
+     * Identificador visual unificado del nodo.
+     * Reemplaza el antiguo campo actionName — los documentos legacy
+     * con actionName se mapean aquí gracias a @JsonAlias.
+     */
+    @JsonAlias({"actionName", "nodeName"})
     private String label;
 
     private String description;
 
-    /** Tipo de acción para nodos ACTION en fase 2. */
+    /** Tipo de acción para nodos ACTION. */
+    @JsonAlias({"ActionType", "action_type"})
     private ActionType actionType;
-
-    /** Nombre configurable de la acción para mostrar en la UI. */
-    private String actionName;
 
     /** Condiciones salientes usadas por nodos DECISION. */
     private List<String> conditions;
 
     /** Tipo de decisión para nodos DECISION. */
+    @JsonAlias({"DecisionType", "decision_type"})
     private DecisionType decisionType;
 
     /** Solo aplica para decisionType == LOOP: cantidad de iteraciones del ciclo. */
+    @JsonAlias({"LoopCount", "loop_count"})
     private Integer loopCount;
 
-    /** Schema estructurado del formulario dinámico que debe completar el funcionario. */
+    /**
+     * Schema estructurado del formulario dinámico que debe completar el funcionario.
+     * En MongoDB se persiste como lista de subdocumentos (mapas JSON por campo).
+     */
     @Builder.Default
-    @JsonAlias({"FormSchema", "form_schema"})
+    @JsonAlias({"FormSchema", "form_schema", "formSchemaMap"})
     @JsonSetter(nulls = Nulls.AS_EMPTY)
     private List<FormFieldSchema> formSchema = new ArrayList<>();
 

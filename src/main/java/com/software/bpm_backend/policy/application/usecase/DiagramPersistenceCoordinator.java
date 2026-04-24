@@ -55,6 +55,7 @@ public class DiagramPersistenceCoordinator {
     private final PolicyRepository policyRepository;
     private final SimpMessagingTemplate messagingTemplate;
     private final ObjectMapper objectMapper;
+    private final FormSchemaEnforcer formSchemaEnforcer;
 
     @Value("${app.diagram.persistence.debounce-ms:1000}")
     private long debounceMs;
@@ -240,6 +241,10 @@ public class DiagramPersistenceCoordinator {
 
         policy.setNodes(envelope.nodes());
         policy.setEdges(envelope.edges());
+
+        // Normalizar formSchema según ActionType antes de persistir (CONTEXT.MD §2)
+        formSchemaEnforcer.enforceAll(policy.getNodes());
+
         Policy saved = policyRepository.save(policy);
 
         persistStateByPolicy.put(envelope.policyId(), new PersistState(envelope.hash(), now));

@@ -118,6 +118,10 @@ public class PolicyDiagramController {
 
         long incomingGroupCount = countNodesWithGroup(request.getNodes());
         long persistedGroupCount = countNodesWithGroup(policy.getNodes());
+        long incomingActionCount = countActionNodes(request.getNodes());
+        long persistedActionCount = countActionNodes(policy.getNodes());
+        long incomingDecisionLoopCount = countDecisionLoopNodes(request.getNodes());
+        long persistedDecisionLoopCount = countDecisionLoopNodes(policy.getNodes());
         int incomingNodeCount = request.getNodes() == null ? 0 : request.getNodes().size();
         int persistedNodeCount = policy.getNodes() == null ? 0 : policy.getNodes().size();
 
@@ -130,6 +134,17 @@ public class PolicyDiagramController {
                 incomingGroupCount,
                 persistedNodeCount,
                 persistedGroupCount);
+
+        log.info("[STOMP DIAGRAM] Auditoría Fase 3. policyId='{}', actor='{}', sessionId='{}', " +
+                "incomingActionNodes={}, incomingDecisionLoopNodes={}, " +
+                "persistedActionNodes={}, persistedDecisionLoopNodes={}",
+            policyId,
+            actor,
+            sessionId,
+            incomingActionCount,
+            incomingDecisionLoopCount,
+            persistedActionCount,
+            persistedDecisionLoopCount);
 
         if (incomingNodeCount > 0
                 && persistedNodeCount > 0
@@ -184,6 +199,43 @@ public class PolicyDiagramController {
         return nodes.stream()
                 .filter(node -> node != null && node.getGroup() != null && !node.getGroup().isBlank())
                 .count();
+    }
+
+    private long countActionNodes(List<Node> nodes) {
+        if (nodes == null || nodes.isEmpty()) {
+            return 0L;
+        }
+
+        return nodes.stream()
+                .filter(this::isActionNode)
+                .count();
+    }
+
+    private long countDecisionLoopNodes(List<Node> nodes) {
+        if (nodes == null || nodes.isEmpty()) {
+            return 0L;
+        }
+
+        return nodes.stream()
+                .filter(this::isDecisionNode)
+                .filter(node -> node.getLoopCount() != null && node.getLoopCount() > 0)
+                .count();
+    }
+
+    private boolean isActionNode(Node node) {
+        if (node == null) {
+            return false;
+        }
+
+        return NodeType.ACTION.equals(node.getType()) || NodeCategory.ACTION.equals(node.getCategory());
+    }
+
+    private boolean isDecisionNode(Node node) {
+        if (node == null) {
+            return false;
+        }
+
+        return NodeType.DECISION.equals(node.getType()) || NodeCategory.DECISION.equals(node.getCategory());
     }
 
     private boolean hasHierarchyInconsistencies(List<Node> nodes) {
