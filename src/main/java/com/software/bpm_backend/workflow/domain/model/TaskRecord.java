@@ -7,6 +7,7 @@ import org.springframework.data.mongodb.core.mapping.Field;
 
 import java.util.ArrayList;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 import com.software.bpm_backend.policy.domain.model.ActionType;
@@ -31,6 +32,9 @@ public class TaskRecord {
 
     /** Referencia al nodo del grafo de la política */
     private String nodeId;
+
+    /** Nombre de la acción original, copiado de node.getLabel() */
+    private String name;
 
     /** ID del departamento (ObjectId). Copiado del nodo Swimlane padre en tiempo de creación. */
     @Field("departmentId")

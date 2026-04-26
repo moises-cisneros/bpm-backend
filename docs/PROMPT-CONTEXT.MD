@@ -1,82 +1,49 @@
-# Documento de Contexto Técnico: Fase 5.7 - Refactorización de Persistencia de Tareas y Consumo Polimórfico
+# Documento de Contexto: Fase 5.8 - Reingeniería del Motor de Persistencia y Mapeo de Acciones
 
-Este documento describe la resolución de un error crítico en el motor de flujo: la falta de vinculación entre las
-Acciones de la Política y las Tareas de la Instancia, lo que provoca la pérdida de integridad en la base de datos y
-fallos catastróficos en la aplicación móvil.
+Este documento detalla la refactorización obligatoria del flujo de publicación de políticas. Se ha detectado un desacoplamiento crítico: el sistema está generando tareas genéricas sin vincularlas a las acciones configuradas ni a sus respectivos departamentos, lo que provoca el colapso del área Mobile y la invisibilidad de la carga de trabajo.
 
-## 1. Diagnóstico del Error Fatal (Persistencia e Integridad)
+## 1. Refactorización del Backend (Spring Boot + MongoDB)
 
-Se ha detectado que al ejecutar el endpoint `POST /api/v1/policies/{id}/publish`, el sistema crea una entrada en
-`process_instances` pero falla en el mapeo de los nodos de acción:
+El problema raíz reside en que la lógica de "Instanciación" no está heredando los atributos del nodo del diagrama. Se deben realizar los siguientes cambios:
 
-* **Problema de Mapeo:** Las tareas se están generando como registros genéricos de la política. No se están capturando
-  las propiedades específicas de cada nodo (tipo de acción, configuración del formulario, departamento asignado).
-* **Consecuencia en DB:** La colección `process_instances` carece de los `TaskRecords` vinculados a sus respectivos
-  `departmentId` y `ActionType`.
-* **Impacto en Mobile:** Al no existir una estructura de tarea válida, el cliente Flutter entra en un bucle infinito de
-  peticiones intentando parsear un objeto nulo o incompleto, derivando en un *crash* por excepción de estructura
-  esperada.
+* **Entidades y Modelos:**
+    * **TaskRecord:** Debe dejar de ser una entidad genérica. Debe incluir obligatoriamente los campos: `actionType` (Enum), `departmentId` (vinculado al swimlane), y `configuration` (el objeto `formSchema` o configuración específica de la acción).
+    * **Mapeo Atómico:** Al persistir una nueva `ProcessInstance`, el servicio debe iterar sobre los nodos de tipo `ACTION` del diagrama y crear un `TaskRecord` que sea un espejo fiel de la configuración definida en el Front-end.
+* **Servicios de Publicación:**
+    * El `WorkflowService` debe validar que cada tarea generada tenga un `departmentId` válido. Si una acción no tiene departamento asignado, la publicación debe fallar.
+    * **Corrección de Flujo:** Asegurar que el paso de un nodo a otro transfiera la configuración del `ActionType` correspondiente para que el funcionario sepa exactamente qué debe completar (ej. si es un `FORM`, debe recibir el esquema de campos).
 
-## 2. Refactorización del Proceso de Publicación (Backend)
+## 2. Ajustes en el Frontend (Angular + GoJS)
 
-Es imperativo que el `WorkflowService` y el `ProcessInstanceFactory` aseguren que cada tarea activada sea una instancia
-fiel de la acción diseñada en la política:
+El origen de los datos debe ser íntegro para que el backend pueda procesarlos correctamente.
 
-* **Creación de Tareas por Acción:** Al publicar, el sistema debe iterar sobre los nodos de tipo `ACTION` definidos en
-  el JSON de la política y transformarlos en objetos `TaskRecord`.
-* **Vinculación de Departamento:** Cada tarea debe heredar el `departmentId` del *swimlane* (contenedor) al que
-  pertenece para que el filtro por funcionario sea efectivo.
-* **Persistencia de Configuración:** El campo `formSchema` o `actionConfig` debe persistirse íntegramente en la tarea.
-  Si una acción es un `FORM`, la tarea debe contener los campos definidos; si es `UPLOAD_DOCUMENT`, debe contener las
-  restricciones de archivos.
+* **Payload de Publicación:** El servicio que consume `POST /api/v1/policies/{id}/publish` debe enviar un JSON estructurado donde cada acción esté explícitamente vinculada a su `departmentId` y su configuración de `ActionType` (`FORM`, `UPLOAD_DOCUMENT`, etc.).
+* **Sincronización de Endpoints:** Actualizar los servicios de Angular para que coincidan con los nuevos DTOs del backend. Es crítico que el Front-end no envíe solo el "dibujo" del diagrama, sino el objeto de negocio completo de cada acción.
 
-## 3. Consumo y Renderizado Polimórfico (Mobile - Flutter)
+## 3. Estabilización de la App Móvil (Flutter)
 
-La aplicación móvil debe dejar de consumir "tareas genéricas" para pasar a un modelo de consumo por tipo de acción. El
-`DynamicFormWidget` debe actuar como el orquestador principal:
+El área Mobile está sufriendo ciclos infinitos y *crashes* debido a que espera una estructura (`ActionType`) que el backend no está enviando.
 
-* **Mapeo de UI según ActionType:** La lógica de visualización debe disparar el componente correcto basado en el
-  enumerado:
-    * `FORM`: Renderiza inputs dinámicos.
-    * `UPLOAD_DOCUMENT`: Activa los selectores de archivos/cámara.
-    * `REGISTER_DATA`: Muestra formularios maestros inmutables.
-    * `APPROVAL`: Presenta botones de decisión (Aprobar/Rechazar).
-    * `NOTIFICATION`: Muestra aviso de confirmación de lectura.
-* **Validación de Carga:** Se debe implementar un *guard* que verifique la existencia del esquema de la acción antes de
-  intentar el renderizado, evitando el bucle infinito y mostrando un estado de carga o error controlado.
+* **Consumo de Tareas:** El `TicketRepository` debe ser refactorizado para manejar el nuevo DTO de tareas. La app debe ser capaz de identificar el tipo de acción y renderizar el `DynamicFormWidget` adecuado inmediatamente.
+* **Manejo de Nulos y Fallbacks:** Implementar validaciones de seguridad para que, si una tarea llega con una estructura inesperada, la app muestre un error controlado en lugar de intentar mapear campos inexistentes, evitando así el cierre forzado de la aplicación.
+* **Lógica de Cumplimiento:** Cada tipo de acción (`FORM`, `UPLOAD_DOCUMENT`, `REGISTER_DATA`, `APPROVAL`, `NOTIFICATION`) debe activar su respectiva lógica de envío (`submit`) para que el backend reconozca la tarea como completada y dispare el siguiente nodo del flujo.
 
-## 4. Lógica de Avance de Flujo (Cumplimiento de Acción)
+## 4. Matriz de Mapeo de Acciones
 
-La política solo avanzará al siguiente nodo si se cumplen los requisitos de la acción actual:
+Para que el sistema sea funcional, cada tarea en la base de datos debe cumplir con este esquema de configuración:
 
-1. **Captura de Datos:** El funcionario completa la acción (ej. llena el formulario o sube el PDF).
-2. **Submit de Tarea:** Se envía el payload a `POST /api/v1/tasks/{taskId}/complete`.
-3. **Evaluación de Estado:** El motor de Spring Boot valida los datos recibidos contra el `formSchema` original de la
-   tarea.
-4. **Transición:** Una vez validado, la tarea cambia a `COMPLETED` y el motor activa el siguiente nodo en el grafo de la
-   política.
+| ActionType | Configuración Requerida (formSchema) | Acción del Funcionario |
+| :--- | :--- | :--- |
+| **FORM** | Arreglo de campos (nombre, tipo, requerido). | Llenar campos dinámicos. |
+| **UPLOAD_DOCUMENT** | Formatos permitidos y cantidad de archivos. | Subir archivos/fotos. |
+| **REGISTER_DATA** | Entidad maestra seleccionada (Cliente/User). | Llenar formulario estándar. |
+| **APPROVAL** | Comentario obligatorio y firma (S/N). | ✅ Aprobar / ❌ Rechazar. |
+| **NOTIFICATION** | Plantilla de mensaje y destinatario. | Tarea de sistema (Auto-ejecutable). |
 
 ---
 
-## 5. Instrucciones Directas para el Desarrollo
+**Sugerencia de ejecución inmediata:**
 
-### Backend (Spring Boot)
-
-> "Refactoriza el flujo de creación de instancias en `WorkflowController`. Asegúrate de que los `TaskRecord` creados en
-> MongoDB contengan el `ActionType` y la configuración específica del nodo de la política. Valida que el `departmentId`
-> sea el correcto para que aparezca en el tablero del funcionario."
-
-### Mobile (Flutter)
-
-> "Actualiza el `TicketRepository` para manejar de forma segura los tipos de acciones polimórficas. Implementa un manejo
-> de excepciones en el `DynamicFormWidget` para evitar ciclos infinitos si la data de la acción está incompleta. El envío
-> de la tarea debe incluir el payload configurado en el modal de publicación."
-
-### Base de Datos (MongoDB)
-
-> "Verificar que cada documento en `process_instances` tenga un arreglo de `taskRecords` donde cada elemento posea su
-`departmentId`, `status`, `actionType` y `deadline`."
-
----
-**Nota:** Esta refactorización es el puente crítico para que los funcionarios puedan realmente interactuar con las
-políticas y hacer que el flujo avance. Sin esto, el sistema es solo un visualizador estático.
+1.  **Backend:** Modificar el `PolicyPublishRequest` para que reciba la lista detallada de acciones y sus departamentos.
+2.  **Backend:** Ajustar la lógica de creación de la `ProcessInstance` para que los `TaskRecords` iniciales (los que siguen al nodo START) nazcan con su `departmentId` y `ActionType` poblados.
+3.  **Mobile:** Actualizar los modelos de datos para que el selector de widgets (`switch cases`) funcione sobre datos reales de la base de datos y no sobre estructuras vacías.

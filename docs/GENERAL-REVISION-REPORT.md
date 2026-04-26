@@ -105,7 +105,11 @@ Con esto, **las posiciones y los tipos de acción quedan persistentes de extremo
 
 ---
 
-## 6. Hotfix de Borrado Controlado + Integridad (Fase 3 — 2026-04-25)
+## 6. Hotfix de Borrado# API Contract - Mobile Client (Phase 5.8 Optimized)
+
+> [!IMPORTANT]
+> **Directiva de Rendimiento (ANR Prevention):** 
+> Todas las respuestas de API con payloads complejos (ej: `AvailableTaskResponse` con `formSchema`) **DEBEN** ser deserializadas usando `compute()` o Isolates secundarios para evitar el bloqueo del hilo principal (Signal 3).3 — 2026-04-25)
 
 **Estado:** ✅ Implementado y verificado (TypeScript: 0 errores)
 
@@ -362,3 +366,33 @@ El cliente móvil dependía de que el backend inyectara correctamente los campos
 
 Con esto, se cierra el flujo integral de datos de la Fase 5.7.
 
+---
+
+## 15. Phase 5.8 — Reingeniería de Instanciación (Backend + Mobile)
+
+**Estado:** ✅ Implementado 
+
+### Problema
+
+El sistema creaba tareas (instancias de `TaskRecord`) únicamente para el primer nodo del proceso (conectado al nodo `START`). Esto generaba un efecto "fantasma" donde el resto de las tareas de una política no existían en MongoDB hasta que el flujo llegaba a ellas, rompiendo la trazabilidad, dificultando consultas de carga de trabajo, y generando una percepción de "tarea general de política" sin departamento asignado. Además, la transición de estados (`/complete`) no aprovechaba adecuadamente la pre-existencia de tareas y sus departamentos definidos.
+
+### Solución Implementada
+
+1. **Instanciación Integral y Validada (Backend)**: 
+   - `PolicyManagementService.createInitialProcessInstance()` fue rediseñado para iterar obligatoriamente sobre **todos** los nodos `ACTION` definidos en la política en el momento de la publicación.
+   - Crea los `TaskRecord` para cada acción. Los conectados al nodo inicial nacen en estado `AVAILABLE`, mientras que el resto nace en estado `PENDING`.
+   - Se añadió una **Validación Estricta**: Si un nodo `ACTION` carece de `departmentId` válido (no pertenece a un swimlane), la publicación aborta de inmediato con una `IllegalArgumentException` para evitar datos huérfanos.
+2. **Máquina de Estados (Backend)**:
+   - `WorkflowStateMachine` ahora busca la siguiente tarea pre-existente en estado `PENDING` y la transita a `AVAILABLE`, preservando su `actionType` y configuración de origen sin duplicar registros innecesariamente (a menos que se repita en un loop).
+3. **Contratos Documentados**:
+   - `API-CONTRACT-WEB.md`, `API-CONTRACT-MOBILE.md` y reportes han sido actualizados para reflejar que los nodos deben venir con configuración completa, y que Flutter utiliza el `actionType` para construir payloads seguros y libres de crashes al endpoint `/complete`.
+
+### 16. Resolución de ANR y Optimización de Rendimiento (Mobile - 2026-04-26)
+
+**Estado:** ✅ Implementado y Verificado
+
+- **Problema**: Bloqueo del hilo principal (Signal 3 - ANR) en Flutter al procesar payloads JSON complejos con múltiples `formSchema` y grandes volúmenes de datos síncronos.
+- **Solución**:
+  - **Deserialización Asíncrona**: Se implementó `compute()` en `TicketRepositoryImpl` para delegar el parseo de JSON y el mapeo de modelos de dominio a un Isolate secundario, liberando el hilo de UI.
+  - **Optimización de Layout**: Se refactorizó `DynamicFormWidget` para pre-calcular las etiquetas (`_formatLabel`) y los controladores en `initState`, eliminando lógica de procesamiento pesado del método `build()`.
+  - **Integridad de Mapeo**: Se auditaron los transformadores de `formSchema` para asegurar iteraciones lineales (`.map().toList()`) y evitar cualquier recursividad accidental que pudiera causar bloqueos.

@@ -227,7 +227,9 @@ Reglas:
 - El backend consolida el SLA por nodo como: `(days * 1440) + (hours * 60) + minutes`.
 - Todos los nodos `ACTION` deben tener SLA > 0.
 - El backend valida que la ruta crítica no exceda la ventana `publishedAt -> expiresAt`.
-- **NUEVO (Fase 5.7)**: Al publicar, el backend itera sobre los nodos `ACTION` y extrae su `departmentId` (heredado del swimlane), `actionType` y `formSchema` para instanciar los `TaskRecord` inyectando esta metadata. Es crítico que el JSON del grafo envíe estos datos correctamente poblados.
+- El backend valida que la ruta crítica no exceda la ventana `publishedAt -> expiresAt`.
+- **NUEVO (Fase 5.8 - Reingeniería de Instanciación)**: Al publicar, el backend exige que los nodos `ACTION` tengan asociado correctamente su `departmentId` (heredado del swimlane), `actionType` y `formSchema`. El motor iterará sobre *TODOS* los nodos `ACTION` definidos y creará sus respectivos `TaskRecord` en estado pre-calculado (`AVAILABLE` para los iniciales, `PENDING` para el resto).
+- **Validación Estricta**: Si un nodo `ACTION` carece de un `departmentId` válido (ej. está huérfano fuera de un swimlane), la transacción abortará lanzando una excepción de integridad y el 400 Bad Request impedirá la publicación.
 
 Response 200:
 
@@ -450,6 +452,7 @@ Payload esperado (DiagramUpdateRequest):
       "category": "ACTION",
       "parentId": "lane-1",
       "group": "lane-1",
+      "departmentId": "dept-comercial",
       "label": "Solicitar documentos",
       "actionType": "UPLOAD_DOCUMENT",
       "formSchema": [

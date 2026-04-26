@@ -325,3 +325,22 @@ Resumen transversal:
 - **UI Dinámica (Mobile)**
   - `AvailableTaskDto` y el modelo de dominio `Ticket` en Flutter incluyen `actionType` y parsean de forma segura `formSchema`.
   - `DynamicFormWidget` actúa como orquestador visual para renderizar componentes adaptados al `actionType` (`FORM`, `UPLOAD_DOCUMENT`, `REGISTER_DATA`, `APPROVAL`), eliminando los crashes de null-schema y previniendo bucles visuales en Flutter.
+
+---
+
+## 11. Fase 5.8 Completada - Reingeniería del Motor de Persistencia
+
+Resumen transversal:
+
+- **Instanciación Polimórfica Total (Backend)**
+  - `TaskRecord` consolidado como entidad polimórfica (`actionType`, `formSchema`, `departmentId`).
+  - La lógica de instanciación al publicar (`createInitialProcessInstance`) ahora itera sobre **todos** los nodos de tipo `ACTION` de la política.
+  - Genera `TaskRecord` pre-calculados y persistidos para todo el grafo. Los iniciales (post-`START`) nacen como `AVAILABLE`; el resto nace como `PENDING`.
+  - Esto garantiza trazabilidad completa y asignación departamental correcta desde el momento cero, resolviendo el problema de la tarea "genérica" de la política.
+- **Validación Estricta (Backend)**
+  - Si una acción carece de un `departmentId` válido (no pertenece a un swimlane), la publicación de la política se aborta lanzando un `IllegalArgumentException` ("Error de Integridad"). No se generan nodos huérfanos.
+- **Evolución del EndPoint /complete**
+  - El endpoint y su lógica interna en la máquina de estados evolucionaron para procesar payloads diferentes según su `actionType` de la UI Móvil.
+- **Sinergia Frontend - Mobile**
+  - GoJS inyecta dinámicamente el `departmentId` en el snapshot de exportación buscando la jerarquía de `parentId`, sin obligar al usuario a duplicar input en la UI.
+  - Flutter utiliza el estado `actionType` no sólo para construir la UI con null-safety, sino para construir el payload específico esperado en `formData` y lograr transiciones exitosas y robustas en el flujo BPM.

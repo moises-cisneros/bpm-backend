@@ -13,11 +13,7 @@ import com.software.bpm_backend.policy.domain.exception.PolicyDeleteNotAllowedEx
 import com.software.bpm_backend.policy.domain.exception.PolicyGraphValidationException;
 import com.software.bpm_backend.policy.domain.exception.PolicyNotEditableException;
 import com.software.bpm_backend.policy.domain.exception.PolicyNotFoundException;
-import com.software.bpm_backend.policy.domain.model.Node;
-import com.software.bpm_backend.policy.domain.model.NodeCategory;
-import com.software.bpm_backend.policy.domain.model.NodeType;
-import com.software.bpm_backend.policy.domain.model.Policy;
-import com.software.bpm_backend.policy.domain.model.PolicyStatus;
+import com.software.bpm_backend.policy.domain.model.*;
 import com.software.bpm_backend.policy.infrastructure.persistence.PolicyRepository;
 import com.software.bpm_backend.workflow.domain.model.InstanceStatus;
 import com.software.bpm_backend.workflow.domain.model.ProcessInstance;
@@ -341,34 +337,49 @@ public class PolicyManagementService {
             }
         }
 
-        List<TaskRecord> initialTasks = new ArrayList<>();
+        Set<String> startConnectedNodes = new HashSet<>();
         for (var edge : policy.getEdges()) {
-            if (!startNodeId.equals(edge.getSourceNodeId())) {
+            if (startNodeId.equals(edge.getSourceNodeId())) {
+                startConnectedNodes.add(edge.getTargetNodeId());
+            }
+        }
+
+        List<TaskRecord> initialTasks = new ArrayList<>();
+        for (Node node : policy.getNodes()) {
+            if (node == null || node.getType() != NodeType.ACTION) {
                 continue;
             }
-            Node target = nodesById.get(edge.getTargetNodeId());
-            if (target == null || target.getType() != NodeType.ACTION) {
-                continue;
-            }
-            int minutes = slaConfiguration.getOrDefault(target.getId(), 60);
-            String departmentId = resolveDepartmentId(target, nodesById);
+            int minutes = slaConfiguration.getOrDefault(node.getId(), 60);
+            String departmentId = resolveDepartmentId(node, nodesById);
             if (departmentId == null || departmentId.isBlank()) {
-                log.warn("[PUBLISH TASK INIT] Nodo ACTION '{}' sin departmentId resoluble. policyId='{}'",
-                        target.getId(), policy.getId());
-                continue;
+                throw new IllegalArgumentException(
+                        "Error de Integridad: El nodo ACTION '" + node.getId() +
+                                "' no tiene un departmentId válido. Asegúrese de que esté dentro de un Swimlane."
+                );
             }
+
+            boolean isInitial = startConnectedNodes.contains(node.getId());
+            TaskStatus initialStatus = isInitial ? TaskStatus.AVAILABLE : TaskStatus.PENDING;
+            Instant taskDeadline = isInitial ? publishedAt.plusSeconds(minutes * 60L) : null;
+            Instant taskStartedAt = isInitial ? publishedAt : null;
+
             initialTasks.add(TaskRecord.builder()
                     .id(UUID.randomUUID().toString())
-                    .nodeId(target.getId())
-                    .departmentId(departmentId)
-                    .status(TaskStatus.AVAILABLE)
-                    .startedAt(publishedAt)
-                    .deadline(publishedAt.plusSeconds(minutes * 60L))
+                    .nodeId(node.getId())
+                    .name(node.getLabel() != null ? node.getLabel() : "Acción sin nombre")
+                    .departmentId(normalizeDepartmentId(departmentId))
+                    .status(initialStatus)
+                    .startedAt(taskStartedAt)
+                    .deadline(taskDeadline)
                     .blockedUserIds(new ArrayList<>())
-                    .actionType(target.getActionType())
-                    .formSchema(target.getFormSchema())
+                    .actionType(node.getActionType() != null ? node.getActionType() : ActionType.FORM)
+                    .formSchema(node.getFormSchema() != null ? node.getFormSchema() : new ArrayList<>())
                     .build());
         }
+
+        log.info("[PUBLISH] Instanciando {} tareas para política '{}'. Nodos ACTION totales: {}",
+                initialTasks.size(), policy.getId(),
+                policy.getNodes().stream().filter(n -> n != null && n.getType() == NodeType.ACTION).count());
 
         if (initialTasks.isEmpty()) {
             long actionNodes = policy.getNodes().stream()
@@ -423,5 +434,22 @@ public class PolicyManagementService {
 
         String normalizedDescription = rawDescription.trim();
         return normalizedDescription.isEmpty() ? null : normalizedDescription;
+    }
+
+    private String normalizeDepartmentId(String raw) {
+        if (raw == null) return null;
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) return null;
+        if (trimmed.startsWith("{") && trimmed.contains("$oid")) {
+            int keyIndex = trimmed.indexOf("$oid");
+            int colonIndex = trimmed.indexOf(':', keyIndex);
+            int firstQuote = trimmed.indexOf('"', colonIndex + 1);
+            int secondQuote = trimmed.indexOf('"', firstQuote + 1);
+            if (firstQuote > -1 && secondQuote > firstQuote) {
+                String oid = trimmed.substring(firstQuote + 1, secondQuote).trim();
+                return oid.isEmpty() ? null : oid;
+            }
+        }
+        return trimmed;
     }
 }

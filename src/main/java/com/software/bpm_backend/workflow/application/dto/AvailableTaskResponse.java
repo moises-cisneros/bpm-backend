@@ -25,6 +25,9 @@ public class AvailableTaskResponse {
     /** ID único del TaskRecord embebido */
     private String taskId;
 
+    /** Nombre de la tarea (acción específica de la política) */
+    private String taskName;
+
     /** ID del nodo del grafo de la política */
     private String nodeId;
 

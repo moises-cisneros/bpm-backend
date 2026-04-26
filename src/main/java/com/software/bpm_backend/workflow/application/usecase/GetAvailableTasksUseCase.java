@@ -114,6 +114,7 @@ public class GetAvailableTasksUseCase {
                             AvailableTaskResponse.builder()
                                     .instanceId(instance.getId())
                                     .taskId(tr.getId())
+                                    .taskName(tr.getName() != null ? tr.getName() : "Tarea sin nombre")
                                     .nodeId(tr.getNodeId())
                                     .departmentId(tr.getDepartmentId())
                                     .clientName(instance.getClientName())

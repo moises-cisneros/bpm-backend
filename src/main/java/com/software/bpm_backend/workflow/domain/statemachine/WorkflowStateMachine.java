@@ -1,11 +1,6 @@
 package com.software.bpm_backend.workflow.domain.statemachine;
 
-import com.software.bpm_backend.policy.domain.model.DecisionType;
-import com.software.bpm_backend.policy.domain.model.Edge;
-import com.software.bpm_backend.policy.domain.model.Node;
-import com.software.bpm_backend.policy.domain.model.NodeType;
-import com.software.bpm_backend.policy.domain.model.Policy;
-import com.software.bpm_backend.policy.domain.model.Prerequisites;
+import com.software.bpm_backend.policy.domain.model.*;
 import com.software.bpm_backend.policy.infrastructure.persistence.PolicyRepository;
 import com.software.bpm_backend.workflow.domain.model.InstanceStatus;
 import com.software.bpm_backend.workflow.domain.model.ProcessInstance;
@@ -18,10 +13,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
 /**
  * Máquina de estados del flujo BPM.
@@ -184,12 +176,13 @@ public class WorkflowStateMachine {
             taskToActivate = TaskRecord.builder()
                     .id(UUID.randomUUID().toString())
                     .nodeId(targetNode.getId())
-                    .departmentId(resolveDepartmentId(targetNode, policy))
+                    .name(targetNode.getLabel() != null ? targetNode.getLabel() : "Acción sin nombre")
+                    .departmentId(normalizeDepartmentId(resolveDepartmentId(targetNode, policy)))
                     .status(TaskStatus.AVAILABLE)
                     .startedAt(Instant.now())
                     .deadline(calculateDeadline(instance, targetNode.getId(), Instant.now()))
-                    .actionType(targetNode.getActionType())
-                    .formSchema(targetNode.getFormSchema())
+                    .actionType(targetNode.getActionType() != null ? targetNode.getActionType() : ActionType.FORM)
+                    .formSchema(targetNode.getFormSchema() != null ? targetNode.getFormSchema() : new ArrayList<>())
                     .build();
             records.add(taskToActivate);
         }
@@ -204,6 +197,7 @@ public class WorkflowStateMachine {
             String channel = "/topic/tickets/" + deptId;
             messagingTemplate.convertAndSend(channel, Map.of(
                     "taskId",       taskToActivate.getId(),
+                    "taskName",     taskToActivate.getName(),
                     "nodeId",       taskToActivate.getNodeId(),
                     "departmentId", deptId,
                     "availableAt",  Instant.now().toString()
@@ -228,6 +222,23 @@ public class WorkflowStateMachine {
 
         // Caso 2: el propio nodo es un SWIMLANE o tiene departmentId directo
         return node.getDepartmentId();
+    }
+
+    private String normalizeDepartmentId(String raw) {
+        if (raw == null) return null;
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) return null;
+        if (trimmed.startsWith("{") && trimmed.contains("$oid")) {
+            int keyIndex = trimmed.indexOf("$oid");
+            int colonIndex = trimmed.indexOf(':', keyIndex);
+            int firstQuote = trimmed.indexOf('"', colonIndex + 1);
+            int secondQuote = trimmed.indexOf('"', firstQuote + 1);
+            if (firstQuote > -1 && secondQuote > firstQuote) {
+                String oid = trimmed.substring(firstQuote + 1, secondQuote).trim();
+                return oid.isEmpty() ? null : oid;
+            }
+        }
+        return trimmed;
     }
 
     /**

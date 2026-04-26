@@ -239,3 +239,18 @@ falta nodo START en el diagrama. policyId='...', actor='...', incomingNodes=4, i
 - `PolicyManagementService` extrae ambos datos y el `departmentId` del nodo padre y los inyecta al crear tareas iniciales.
 - `WorkflowStateMachine` realiza lo mismo al encolar/iterar tareas en ciclos de `DECISION`.
 - El DTO `AvailableTaskResponse` ahora emite estos valores hacia los clientes, permitiendo el renderizado polimórfico en el móvil.
+
+## 10) Fase 5.8 — Reingeniería de Instanciación y Validación Estricta
+
+### Síntoma
+- El backend estaba creando tareas sólo para el primer nodo del proceso (vinculado a `START`), lo que impedía que se tuviera trazabilidad y mapeo de todo el workflow (las acciones restantes no se instanciaban). Esto dificultaba la asignación departamental y generaba inconsistencias de estado.
+
+### Causa
+- El motor (`PolicyManagementService.createInitialProcessInstance`) iteraba únicamente sobre los "edges" salientes del `START` node.
+- No se validaba rígidamente si un nodo `ACTION` quedaba "huérfano" (sin departamento / fuera de un swimlane) antes de intentar instanciarlo, lo cual derivaba en silent fails o data incompleta.
+
+### Corrección aplicada
+- **Instanciación Polimórfica Completa**: `createInitialProcessInstance` ahora itera sobre **todos** los nodos `ACTION` de la política. Crea el `TaskRecord` mapeando estrictamente `actionType`, `formSchema` y el `departmentId`.
+- **Pre-cálculo de Estados**: Las tareas vinculadas a `START` se instancian en estado `AVAILABLE`. El resto se instancian como `PENDING`. Así, toda la cadena está trazada en DB, y la `WorkflowStateMachine` simplemente activa (`AVAILABLE`) la tarea cuando el flujo lo requiere.
+- **Validación Estricta**: Si un nodo `ACTION` carece de un `departmentId` válido o resoluble, la publicación aborta de inmediato con una `IllegalArgumentException` ("Error de Integridad"). No se permiten nodos huérfanos.
+- **Sin fugas de memoria**: Esta instanciación anticipada no duplica entidades, ya que se anida dentro de los `taskRecords` del `ProcessInstance` único, manteniendo la integridad referencial y permitiendo validación en tiempo de diseño.

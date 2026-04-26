@@ -1,6 +1,10 @@
-# API-CONTRACT-MOBILE
+# API-CONTRACT-MOBILE (Phase 5.8 Optimized)
 
-Version: 2026-04-26 (Fase 5.6 - entorno estricto + minutos)
+> [!IMPORTANT]
+> **Directiva de Rendimiento (ANR Prevention):** 
+> Todas las respuestas de API con payloads complejos (ej: `AvailableTaskResponse` con `formSchema`) **DEBEN** ser deserializadas usando `compute()` o Isolates secundarios para evitar el bloqueo del hilo principal (Signal 3).
+
+Version: 2026-04-26 (Fase 5.8 - Isolate/compute)
 Base URL: `<API_BASE_URL>/api/v1`
 Tipado cliente: estricto (Freezed + JsonSerializable)
 
@@ -163,15 +167,20 @@ Response 200 (ejemplo):
 }
 ```
 
-## 4) Renderizado Polimórfico (UI)
+## 4) Renderizado Polimórfico (UI) y Compleción (Fase 5.8)
 
-El cliente Flutter debe utilizar el campo `actionType` para renderizar diferentes interfaces:
-- `FORM`: Mostrar el formulario dinámico configurado en `formSchema`.
-- `UPLOAD_DOCUMENT`: Mostrar selector de archivos y permitir la carga.
-- `REGISTER_DATA`: Mostrar campos preestablecidos de registro en el backend.
-- `APPROVAL`: Renderizar botones de "Aprobar/Rechazar".
+> [!IMPORTANT]
+> **Directiva de Rendimiento (ANR Prevention):** 
+> Todas las respuestas de API con payloads complejos (ej: `AvailableTaskResponse` con `formSchema`) **DEBEN** ser deserializadas usando `compute()` o Isolates secundarios para evitar el bloqueo del hilo principal (Signal 3).
 
-El envío de cualquier resultado usará el endpoint `PATCH /tasks/{taskId}/complete`.
+El cliente Flutter debe utilizar el campo `actionType` del DTO de tarea para renderizar diferentes interfaces y enviar el payload correspondiente al completar:
+- `FORM`: Mostrar el formulario dinámico configurado en `formSchema`. Payload de completitud: el diccionario con las claves siendo el `fieldName` y los valores lo ingresado por el usuario.
+- `UPLOAD_DOCUMENT`: Mostrar selector de archivos y permitir la carga. Payload: enviar un JSON con los URLs de los archivos subidos.
+- `REGISTER_DATA`: Mostrar campos preestablecidos de registro en el backend. Payload: JSON con los datos del registro principal (ej. `codigoPredio`).
+- `APPROVAL`: Renderizar botones de "Aprobar/Rechazar". Payload: `{ "approved": true/false, "comment": "..." }`.
+- `NOTIFICATION`: Puede auto-completarse o requerir un tap. Payload: `{ "sent": true }`.
+
+El envío de cualquier resultado usará el endpoint `PATCH /tasks/{taskId}/complete`. Todas las claves van dentro de `formData`.
 
 ## 5) Codigos de estado esperados en mobile
 

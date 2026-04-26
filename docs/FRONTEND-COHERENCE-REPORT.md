@@ -193,3 +193,12 @@ Estado: RESUELTO
 - El nodo conserva `departmentId` para contrato backend.
 - El header visual del swimlane resuelve el nombre legible desde el catálogo de departamentos cargado en estado.
 - Si no existe catálogo, muestra fallback seguro (`label`).
+
+## 11) Fase 5.8 — Instanciación y Sincronización de Acciones Polimórficas
+
+### 11.1 Integridad del Payload de Publicación
+- El frontend asegura la inyección de la configuración completa (`actionType`, `formSchema`) para los nodos `ACTION`.
+- Para el `departmentId`, la coherencia se garantiza inyectándolo dinámicamente durante la exportación del JSON en GoJS (`canvas.component.ts` -> `getSnapshot()`). El sistema busca el swimlane padre del nodo usando su `parentId` y transfiere el `departmentId` directamente al objeto del nodo, asegurando que el backend reciba el DTO completamente enriquecido.
+
+### 11.2 Sincronización de Contratos
+- Se actualizó el modelo para reflejar que un `TaskRecord` ya no es una cáscara vacía, sino un objeto enriquecido polimórfico listo para ser consumido tanto por Angular como por Flutter.
