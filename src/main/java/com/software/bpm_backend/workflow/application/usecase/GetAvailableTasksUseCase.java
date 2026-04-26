@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
  * Caso de uso: obtener las tareas AVAILABLE para un departamento específico.
  *
  * Filtra todas las ProcessInstance que tengan al menos un TaskRecord con
- * status=AVAILABLE y departmentName coincidente con el del funcionario.
+ * status=AVAILABLE y departmentId coincidente con el del funcionario.
  *
  * ARCHITECTURE §2.3 — Tablero Pull: "el funcionario NO recibe la tarea automáticamente;
  * solo ve las disponibles y puede reclamarlas con POST /claim".
@@ -41,15 +41,15 @@ public class GetAvailableTasksUseCase {
     /**
      * Obtiene todas las tareas AVAILABLE para el departamento del funcionario.
      *
-     * @param departmentName nombre del departamento (extraído del JWT, no del cliente)
+     * @param departmentId ID del departamento (extraído del JWT, no del cliente)
      * @return lista de AvailableTaskResponse — vacía si no hay tareas disponibles
      */
-    public List<AvailableTaskResponse> execute(String departmentName) {
+    public List<AvailableTaskResponse> execute(String departmentId) {
         // Buscar instancias que tengan al menos un TaskRecord AVAILABLE para este depto
         Query query = new Query(
                 Criteria.where("taskRecords").elemMatch(
                         Criteria.where("status").is(TaskStatus.AVAILABLE.name())
-                                .and("departmentName").is(departmentName)
+                                .and("departmentId").is(departmentId)
                 )
         );
 
@@ -78,13 +78,13 @@ public class GetAvailableTasksUseCase {
 
             instance.getTaskRecords().stream()
                     .filter(tr -> tr.getStatus() == TaskStatus.AVAILABLE
-                            && departmentName.equals(tr.getDepartmentName()))
+                            && departmentId.equals(tr.getDepartmentId()))
                     .forEach(tr -> result.add(
                             AvailableTaskResponse.builder()
                                     .instanceId(instance.getId())
                                     .taskId(tr.getId())
                                     .nodeId(tr.getNodeId())
-                                    .departmentName(tr.getDepartmentName())
+                                    .departmentId(tr.getDepartmentId())
                                     .clientName(instance.getClientName())
                                     .policyName(policyName)
                                     .status(tr.getStatus().name())
@@ -95,7 +95,7 @@ public class GetAvailableTasksUseCase {
                     ));
         }
 
-        log.debug("Tareas disponibles para dept '{}': {}", departmentName, result.size());
+        log.debug("Tareas disponibles para dept ID '{}': {}", departmentId, result.size());
         return result;
     }
 }

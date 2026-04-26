@@ -18,7 +18,7 @@ public class ClaimTaskResponse {
 
     private String assigneeId;
 
-    private String departmentName;
+    private String departmentId;
 
     private String status;
 

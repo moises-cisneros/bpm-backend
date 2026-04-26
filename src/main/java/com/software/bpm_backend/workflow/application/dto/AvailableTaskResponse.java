@@ -23,8 +23,8 @@ public class AvailableTaskResponse {
     /** ID del nodo del grafo de la política */
     private String nodeId;
 
-    /** Nombre del departamento responsable de esta tarea */
-    private String departmentName;
+    /** ID del departamento responsable de esta tarea (ObjectId de MongoDB) */
+    private String departmentId;
 
     /** Nombre del cliente que inició el trámite */
     private String clientName;

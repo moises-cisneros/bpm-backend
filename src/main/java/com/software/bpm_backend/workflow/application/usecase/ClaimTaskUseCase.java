@@ -22,7 +22,7 @@ import java.time.Instant;
  *
  * ARCHITECTURE §3.4 — La validación es atómica usando findAndModify de MongoDB:
  * 1. La tarea sigue en AVAILABLE (no tomada por otro funcionario en paralelo).
- * 2. El departmentName del reclamante coincide con el de la tarea.
+ * 2. El departmentId del reclamante coincide con el de la tarea.
  *
  * Si la tarea ya fue tomada → lanza TaskAlreadyClaimedException → HTTP 409 Conflict.
  *
@@ -38,17 +38,17 @@ public class ClaimTaskUseCase {
 
     /**
      * Reclama atómicamente la tarea identificada por taskId para el usuario assigneeId
-     * del departamento departmentName.
+     * del departamento departmentId.
      *
      * @param taskId         ID del TaskRecord embebido
      * @param assigneeId     Email/ID del funcionario que reclama
-     * @param departmentName Departamento del funcionario (extraído del JWT)
+     * @param departmentId   Departamento del funcionario (extraído del JWT)
      * @return ClaimTaskResponse con los datos de la tarea reclamada
      */
-    public ClaimTaskResponse execute(String taskId, String assigneeId, String departmentName) {
+    public ClaimTaskResponse execute(String taskId, String assigneeId, String departmentId) {
         /*
          * Operación findAndModify atómica:
-         * Filtro:  taskRecords donde id==taskId AND status==AVAILABLE AND departmentName==dept
+         * Filtro:  taskRecords donde id==taskId AND status==AVAILABLE AND departmentId==deptId
          * Update:  SET taskRecords.$.status = IN_PROGRESS
          *          SET taskRecords.$.assigneeId = assigneeId
          *          SET taskRecords.$.startedAt  = now
@@ -61,7 +61,7 @@ public class ClaimTaskUseCase {
                         .elemMatch(
                                 Criteria.where("id").is(taskId)
                                         .and("status").is(TaskStatus.AVAILABLE.name())
-                                        .and("departmentName").is(departmentName)
+                                        .and("departmentId").is(departmentId)
                         )
         );
 
@@ -96,14 +96,14 @@ public class ClaimTaskUseCase {
                 .findFirst()
                 .orElseThrow(() -> new TaskNotFoundException(taskId));
 
-        log.info("Tarea {} reclamada por {} en departamento '{}'.",
-                taskId, assigneeId, departmentName);
+        log.info("Tarea {} reclamada por {} en departamento ID '{}'.",
+                taskId, assigneeId, departmentId);
 
         return ClaimTaskResponse.builder()
                 .instanceId(updated.getId())
                 .taskId(claimed.getId())
                 .assigneeId(claimed.getAssigneeId())
-                .departmentName(claimed.getDepartmentName())
+                .departmentId(claimed.getDepartmentId())
                 .status(claimed.getStatus().name())
                 .message("Tarea reclamada exitosamente.")
                 .build();

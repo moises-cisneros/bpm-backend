@@ -12,7 +12,9 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Seeder de base de datos (Tarea 2).
@@ -43,11 +45,15 @@ public class DatabaseSeeder implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        seedDepartments();
-        seedUsers();
+        Map<String, String> deptIdByName = seedDepartments();
+        seedUsers(deptIdByName);
     }
 
-    private void seedDepartments() {
+    /**
+     * Crea o actualiza los departamentos base y retorna un Map nombre → id real de MongoDB.
+     * Los IDs son generados por Mongo al hacer save(); nunca se hardcodean aquí.
+     */
+    private Map<String, String> seedDepartments() {
         // {name, description, colorCode}
         // colorCode es el color hex para la paleta Swimlane en GoJS del frontend
         List<String[]> depts = List.of(
@@ -56,6 +62,8 @@ public class DatabaseSeeder implements ApplicationRunner {
                 new String[]{"Técnico",        "Departamento de soporte técnico en campo",        "#27AE60"},
                 new String[]{"Administración", "Departamento administrativo y financiero",        "#8E44AD"}
         );
+
+        Map<String, String> deptIdByName = new HashMap<>();
 
         for (String[] dept : depts) {
             String name = dept[0];
@@ -68,6 +76,7 @@ public class DatabaseSeeder implements ApplicationRunner {
                                 .description(description)
                                 .colorCode(colorCode)
                                 .build());
+                deptIdByName.put(name, saved.getId());
                 log.info("[Seeder] Departamento creado: {} | color={} (id={})", name, colorCode, saved.getId());
             } else {
                 departmentRepository.findByName(name).ifPresent(existing -> {
@@ -84,29 +93,37 @@ public class DatabaseSeeder implements ApplicationRunner {
                     } else {
                         log.debug("[Seeder] Departamento '{}' ya existe, omitiendo.", name);
                     }
+                    // Registrar id real (nuevo o existente)
+                    deptIdByName.put(name, existing.getId());
                 });
             }
         }
+
+        return deptIdByName;
     }
 
-    private void seedUsers() {
-        // Admin global
+    /**
+     * Crea los usuarios usando los IDs reales generados por Mongo en seedDepartments().
+     * Los IDs se resuelven dinámicamente del mapa — nunca se hardcodean.
+     */
+    private void seedUsers(Map<String, String> deptIdByName) {
+        // Admin global (sin departamento)
         insertUser("admin@bpm.com", "admin123", "Administrador Global",
                 UserRole.ROLE_ADMIN, null);
 
-        // Funcionarios por departamento
+        // Funcionarios por departamento — IDs dinámicos del seeder
         insertUser("medicion@bpm.com",       "func123", "Funcionario Medición",
-                UserRole.ROLE_FUNCIONARIO, "Medición");
+                UserRole.ROLE_FUNCIONARIO, deptIdByName.get("Medición"));
         insertUser("comercial@bpm.com",      "func123", "Funcionario Comercial",
-                UserRole.ROLE_FUNCIONARIO, "Comercial");
+                UserRole.ROLE_FUNCIONARIO, deptIdByName.get("Comercial"));
         insertUser("tecnico@bpm.com",        "func123", "Funcionario Técnico",
-                UserRole.ROLE_FUNCIONARIO, "Técnico");
+                UserRole.ROLE_FUNCIONARIO, deptIdByName.get("Técnico"));
         insertUser("administracion@bpm.com", "func123", "Funcionario Administración",
-                UserRole.ROLE_FUNCIONARIO, "Administración");
+                UserRole.ROLE_FUNCIONARIO, deptIdByName.get("Administración"));
     }
 
     private void insertUser(String email, String rawPassword, String fullName,
-                            UserRole role, String departmentName) {
+                            UserRole role, String departmentId) {
         if (!userRepository.existsByEmail(email)) {
             SystemUser user = userRepository.save(
                     SystemUser.builder()
@@ -114,10 +131,10 @@ public class DatabaseSeeder implements ApplicationRunner {
                             .password(passwordEncoder.encode(rawPassword))
                             .fullName(fullName)
                             .role(role)
-                            .departmentName(departmentName)
+                            .departmentId(departmentId)
                             .build());
             log.info("[Seeder] Usuario creado: {} | rol={} | dept={} (id={})",
-                    email, role.name(), departmentName, user.getId());
+                    email, role.name(), departmentId, user.getId());
         } else {
             log.debug("[Seeder] Usuario '{}' ya existe, omitiendo.", email);
         }

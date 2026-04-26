@@ -57,8 +57,8 @@ public class AuthController {
         Map<String, Object> extraClaims = new HashMap<>();
         extraClaims.put("role", user.getRole().name());
         extraClaims.put("fullName", user.getFullName());
-        if (user.getDepartmentName() != null) {
-            extraClaims.put("departmentName", user.getDepartmentName());
+        if (user.getDepartmentId() != null) {
+            extraClaims.put("departmentId", user.getDepartmentId());
         }
 
         String token = jwtService.generateToken(email, extraClaims);

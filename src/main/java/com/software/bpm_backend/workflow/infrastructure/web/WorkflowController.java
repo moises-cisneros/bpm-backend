@@ -50,10 +50,10 @@ public class WorkflowController {
     /**
      * Obtiene las tareas AVAILABLE para el departamento del funcionario autenticado.
      *
-     * El departmentName se extrae del JWT — el cliente NO envía departmentName.
+     * El departmentId se extrae del JWT — el cliente NO envía departmentId.
      * Esto garantiza que un funcionario solo vea tareas de su departamento.
      *
-     * @param authHeader  Header Authorization para extraer el claim departmentName del JWT
+     * @param authHeader  Header Authorization para extraer el claim departmentId del JWT
      * @return lista de AvailableTaskResponse — vacía (200 con []) si no hay tareas
      */
     @GetMapping("/available")
@@ -63,10 +63,10 @@ public class WorkflowController {
 
         String token = authHeader.substring(7);
 
-        String departmentName = jwtService.extractClaim(
-                token, claims -> claims.get("departmentName", String.class));
+        String departmentId = jwtService.extractClaim(
+                token, claims -> claims.get("departmentId", String.class));
 
-        List<AvailableTaskResponse> tasks = getAvailableTasksUseCase.execute(departmentName);
+        List<AvailableTaskResponse> tasks = getAvailableTasksUseCase.execute(departmentId);
 
         return ResponseEntity.ok(tasks);
     }
@@ -74,12 +74,12 @@ public class WorkflowController {
     /**
      * Reclama atómicamente una tarea disponible para el funcionario autenticado.
      *
-     * El departmentName del funcionario se extrae del JWT (claim embebido en el login).
+     * El departmentId del funcionario se extrae del JWT (claim embebido en el login).
      * Esto evita que el cliente manipule el departamento en la petición.
      *
      * @param taskId      ID del TaskRecord embebido en ProcessInstance
      * @param userDetails Principal extraído del SecurityContext por Spring Security
-     * @param authHeader  Header Authorization para extraer el claim departmentName del JWT
+     * @param authHeader  Header Authorization para extraer el claim departmentId del JWT
      */
     @PostMapping("/{taskId}/claim")
     @PreAuthorize("hasAnyRole('FUNCIONARIO', 'ADMIN')")
@@ -90,13 +90,13 @@ public class WorkflowController {
 
         String token = authHeader.substring(7);
 
-        // Extraer departmentName del JWT — el cliente no puede manipularlo
-        String departmentName = jwtService.extractClaim(
-                token, claims -> claims.get("departmentName", String.class));
+        // Extraer departmentId del JWT — el cliente no puede manipularlo
+        String departmentId = jwtService.extractClaim(
+                token, claims -> claims.get("departmentId", String.class));
 
         String assigneeId = userDetails.getUsername();
 
-        ClaimTaskResponse response = claimTaskUseCase.execute(taskId, assigneeId, departmentName);
+        ClaimTaskResponse response = claimTaskUseCase.execute(taskId, assigneeId, departmentId);
 
         return ResponseEntity.ok(response);
     }

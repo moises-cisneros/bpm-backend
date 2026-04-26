@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 
 /**
  * Colección: users
@@ -31,8 +32,10 @@ public class SystemUser {
     private UserRole role;
 
     /**
-     * Nombre del departamento al que pertenece el funcionario.
+     * ID del departamento al que pertenece el funcionario (ObjectId de MongoDB).
      * Null para admins (acceso global).
+     * Reemplaza a departmentName para garantizar integridad referencial por ID.
      */
-    private String departmentName;
+    @Field("departmentId")
+    private String departmentId;
 }

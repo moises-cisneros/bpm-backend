@@ -41,10 +41,7 @@ public class Node {
      */
     private NodeCategory category;
 
-    /** Solo relevante si type == SWIMLANE */
-    private String departmentName;
-
-    /** ID técnico del departamento para cambios de swimlane sin depender del nombre. */
+    /** ID técnico del departamento (ObjectId) para swimlanes y nodos asignables. */
     private String departmentId;
 
     /** Si es nodo hijo, referencia al ID del SWIMLANE padre. Null si es raíz. */

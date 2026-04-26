@@ -158,7 +158,7 @@ public class WorkflowStateMachine {
     /**
      * Activa un TaskRecord existente o crea uno nuevo si ya hubo iteración previa
      * (manejo de ciclos — ARCHITECTURE §3.3).
-     * Emite el evento WebSocket al canal del departamento.
+     * Emite el evento WebSocket al canal del departamento (usando departmentId).
      */
     private void activateOrResetTask(List<TaskRecord> records, Node targetNode,
                                      String policyId, Policy policy) {
@@ -177,41 +177,49 @@ public class WorkflowStateMachine {
             taskToActivate.setStartedAt(Instant.now());
         } else {
             // Ciclo iterativo: crear nuevo TaskRecord con nuevo UUID
+            // Hereda el departmentId del Swimlane padre del nodo destino.
             taskToActivate = TaskRecord.builder()
                     .id(UUID.randomUUID().toString())
                     .nodeId(targetNode.getId())
-                    .departmentName(resolveDepartmentName(targetNode, policy))
+                    .departmentId(resolveDepartmentId(targetNode, policy))
                     .status(TaskStatus.AVAILABLE)
                     .startedAt(Instant.now())
                     .build();
             records.add(taskToActivate);
         }
 
-        log.info("Tarea {} disponible para departamento '{}'.",
-                taskToActivate.getId(), taskToActivate.getDepartmentName());
+        log.info("Tarea {} disponible para departamento ID '{}'.",
+                taskToActivate.getId(), taskToActivate.getDepartmentId());
 
-        // Emitir evento WebSocket al canal del departamento (ARCHITECTURE §2.3)
-        String channel = "/topic/tickets/" + taskToActivate.getDepartmentName();
-        messagingTemplate.convertAndSend(channel, Map.of(
-                "taskId", taskToActivate.getId(),
-                "nodeId", taskToActivate.getNodeId(),
-                "departmentName", taskToActivate.getDepartmentName(),
-                "availableAt", Instant.now().toString()
-        ));
+        // Emitir evento WebSocket al canal del departamento ID (ARCHITECTURE §2.3)
+        // El canal usa el departmentId (ObjectId de MongoDB), no el nombre.
+        String deptId = taskToActivate.getDepartmentId();
+        if (deptId != null && !deptId.isBlank()) {
+            String channel = "/topic/tickets/" + deptId;
+            messagingTemplate.convertAndSend(channel, Map.of(
+                    "taskId",       taskToActivate.getId(),
+                    "nodeId",       taskToActivate.getNodeId(),
+                    "departmentId", deptId,
+                    "availableAt",  Instant.now().toString()
+            ));
+        }
     }
 
     /**
-     * Resuelve el departmentName copiándolo desde el nodo Swimlane padre.
-     * Si el nodo no tiene padre, retorna el departamentName del propio nodo.
+     * Resuelve el departmentId copiándolo desde el nodo Swimlane padre.
+     * Si el nodo no tiene padre, retorna el departmentId del propio nodo.
+     * Nunca retorna un nombre de texto — siempre un ObjectId o null.
      */
-    private String resolveDepartmentName(Node node, Policy policy) {
+    private String resolveDepartmentId(Node node, Policy policy) {
+        // Caso 1: el propio nodo es un SWIMLANE (tiene departmentId directo)
         if (node.getParentId() == null) {
-            return node.getDepartmentName() != null ? node.getDepartmentName() : "Sin departamento";
+            return node.getDepartmentId() != null ? node.getDepartmentId() : null;
         }
 
+        // Caso 2: el nodo tiene padre → leer departmentId del Swimlane padre
         return findNode(policy.getNodes(), node.getParentId())
-                .map(Node::getDepartmentName)
-                .orElse("Sin departamento");
+                .map(Node::getDepartmentId)
+                .orElse(null);
     }
 
     /**

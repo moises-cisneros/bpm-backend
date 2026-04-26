@@ -21,6 +21,6 @@ public class DepartmentDto {
     /** UUID del nodo Swimlane en el grafo de la política */
     private String nodeId;
 
-    /** Nombre del departamento (ej: "Medición", "Comercial") */
-    private String departmentName;
+    /** ID del departamento (ObjectId en MongoDB). */
+    private String departmentId;
 }

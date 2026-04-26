@@ -24,10 +24,15 @@ import org.springframework.stereotype.Component;
  * Reglas implementadas:
  * 1. CONNECT: el header STOMP "Authorization" debe contener un JWT válido.
  *    Si no → lanza IllegalArgumentException → conexión rechazada.
- * 2. SUBSCRIBE a /topic/tickets/{departmentName}: el claim "departmentName"
- *    del JWT debe coincidir exactamente con el {departmentName} del canal.
- *    Un funcionario de Medición NO puede suscribirse a /topic/tickets/Comercial.
+ * 2. SUBSCRIBE a /topic/tickets/{departmentId}: el claim "departmentId"
+ *    del JWT debe coincidir exactamente con el {departmentId} del canal.
+ *    Un funcionario del dept 69dbfaf9... NO puede suscribirse a otro canal.
  * 3. SUBSCRIBE a /topic/diagram/{policyId}: solo ROLE_ADMIN puede suscribirse.
+ *
+ * FIX: El departmentId ahora se extrae directamente del JWT en cada frame
+ * SUBSCRIBE en lugar de depender únicamente de session attributes.
+ * Esto resuelve la falla en modo SockJS donde Spring no propaga las session
+ * attributes del CONNECT al SUBSCRIBE en la misma sesión HTTP.
  *
  * AGENTS.md §2.1: inyección por constructor con @RequiredArgsConstructor.
  */
@@ -39,7 +44,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
     private static final String TICKETS_PREFIX = "/topic/tickets/";
     private static final String DIAGRAM_PREFIX = "/topic/diagram/";
     private static final String APP_DIAGRAM_PREFIX = "/app/diagram/";
-    private static final String SESSION_DEPARTMENT_KEY = "departmentName";
+    private static final String SESSION_DEPARTMENT_KEY = "departmentId";
     private static final String AUTHORIZATION_HEADER = "Authorization";
 
     private final JwtService jwtService;
@@ -96,8 +101,8 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
         UsernamePasswordAuthenticationToken auth = resolveAuthentication(accessor, false);
         accessor.setUser(auth);
 
-        // Regla 1: /topic/tickets/{departmentName}
-        // El claim departmentName del JWT debe coincidir con el canal solicitado.
+        // Regla 1: /topic/tickets/{departmentId}
+        // El claim departmentId del JWT debe coincidir con el canal solicitado.
         if (destination.startsWith(TICKETS_PREFIX)) {
             validateTicketSubscription(accessor, auth, destination);
         }
@@ -124,14 +129,28 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
         }
     }
 
+    /**
+     * Resuelve el principal autenticado a partir del JWT en el frame STOMP actual.
+     *
+     * Estrategia de resolución (por orden de prioridad):
+     * 1. Si el accessor ya tiene un principal resuelto, lo reutiliza (evita re-parsing).
+     * 2. Lee el header "Authorization" del frame STOMP actual (presente en CONNECT y SUBSCRIBE).
+     * 3. Si no hay header → rechaza la conexión/mensaje.
+     *
+     * NOTA: No depende de session attributes para resolver el Principal porque en modo
+     * SockJS, Spring puede no propagar el mapa de sesión entre frames CONNECT → SUBSCRIBE.
+     * El JWT se re-valida en cada frame relevante para garantizar integridad.
+     */
     private UsernamePasswordAuthenticationToken resolveAuthentication(
             StompHeaderAccessor accessor,
             boolean connectPhase) {
 
+        // 1. Reutilizar principal ya resuelto si está disponible
         if (accessor.getUser() instanceof UsernamePasswordAuthenticationToken existing) {
             return existing;
         }
 
+        // 2. Extraer JWT del header del frame STOMP actual
         String authHeader = accessor.getFirstNativeHeader(AUTHORIZATION_HEADER);
 
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
@@ -152,10 +171,12 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
 
             UserDetails userDetails = userDetailsService.loadUserByUsername(subject);
 
-            String departmentName = jwtService.extractClaim(
+            // Cachear departmentId en session attributes para uso posterior
+            // (p.ej., logging en validateTicketSubscription).
+            String departmentId = jwtService.extractClaim(
                     token, claims -> claims.get(SESSION_DEPARTMENT_KEY, String.class));
-            if (accessor.getSessionAttributes() != null && departmentName != null) {
-                accessor.getSessionAttributes().put(SESSION_DEPARTMENT_KEY, departmentName);
+            if (accessor.getSessionAttributes() != null && departmentId != null) {
+                accessor.getSessionAttributes().put(SESSION_DEPARTMENT_KEY, departmentId);
             }
 
             return new UsernamePasswordAuthenticationToken(
@@ -168,18 +189,19 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
         }
     }
 
+    /**
+     * Valida que el funcionario solo se suscriba al canal de su propio departamento.
+     *
+     * El departmentId se extrae del JWT presente en el frame SUBSCRIBE (fuente primaria).
+     * Los session attributes se usan como caché de segundo nivel.
+     *
+     * Esto resuelve el bug original donde claimDept llegaba como null porque
+     * session attributes no se propagaban en modo SockJS (falla B-SockJS-01).
+     */
     private void validateTicketSubscription(StompHeaderAccessor accessor,
                                             UsernamePasswordAuthenticationToken auth,
                                             String destination) {
-        String requestedDept = destination.substring(TICKETS_PREFIX.length());
-
-        String claimDept = null;
-        if (accessor.getSessionAttributes() != null) {
-            Object deptObj = accessor.getSessionAttributes().get(SESSION_DEPARTMENT_KEY);
-            if (deptObj != null) {
-                claimDept = String.valueOf(deptObj);
-            }
-        }
+        String requestedDeptId = destination.substring(TICKETS_PREFIX.length());
 
         // Admins pueden suscribirse a cualquier canal de tickets (para monitoreo)
         boolean isAdmin = auth.getAuthorities().stream()
@@ -190,10 +212,31 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
             return;
         }
 
-        if (!requestedDept.equals(claimDept)) {
+        // Fuente primaria: JWT en el header del frame actual (no depende de session)
+        String claimDeptId = null;
+        String authHeader = accessor.getFirstNativeHeader(AUTHORIZATION_HEADER);
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            try {
+                String token = authHeader.substring(7);
+                claimDeptId = jwtService.extractClaim(
+                        token, claims -> claims.get(SESSION_DEPARTMENT_KEY, String.class));
+            } catch (Exception ex) {
+                log.warn("[STOMP SUBSCRIBE] Error al extraer departmentId del JWT: {}", ex.getMessage());
+            }
+        }
+
+        // Fuente secundaria: session attributes (caché, puede ser null en SockJS)
+        if (claimDeptId == null && accessor.getSessionAttributes() != null) {
+            Object deptObj = accessor.getSessionAttributes().get(SESSION_DEPARTMENT_KEY);
+            if (deptObj != null) {
+                claimDeptId = String.valueOf(deptObj);
+            }
+        }
+
+        if (!requestedDeptId.equals(claimDeptId)) {
             log.warn("[STOMP SUBSCRIBE] Suscripción rechazada — funcionario '{}' " +
-                            "intentó suscribirse a '{}' pero su dto es '{}'.",
-                    auth.getName(), destination, claimDept);
+                            "intentó suscribirse a '{}' pero su departmentId en JWT es '{}'.",
+                    auth.getName(), destination, claimDeptId);
             throw new IllegalArgumentException(
                     "WebSocket: no tienes permiso para suscribirte al canal " + destination);
         }

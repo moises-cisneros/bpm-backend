@@ -120,7 +120,7 @@ public class AiProxyService {
 
     /**
      * Extrae la lista de departamentos de los nodos Swimlane de la política.
-     * Solo los Swimlanes tienen departmentName — los nodos Action/Decision no.
+     * Solo los Swimlanes tienen departmentId — los nodos Action/Decision no.
      */
     private List<DepartmentDto> extractSwimlaneDepartments(Policy policy) {
         if (policy.getNodes() == null || policy.getNodes().isEmpty()) {
@@ -131,7 +131,7 @@ public class AiProxyService {
                 .filter(node -> NodeType.SWIMLANE.equals(node.getType()))
                 .map(node -> DepartmentDto.builder()
                         .nodeId(node.getId())
-                        .departmentName(node.getDepartmentName())
+                        .departmentId(node.getDepartmentId())
                         .build())
                 .toList();
     }
