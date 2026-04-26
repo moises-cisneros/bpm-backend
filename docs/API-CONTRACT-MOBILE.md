@@ -47,11 +47,11 @@ Fallbacks operativos del cliente Flutter (si `.env` no existe):
 
 ## 2) Endpoints disponibles hoy (backend implementado)
 
-### GET /tasks/available
+### GET /tasks/available, /tasks/assigned, /tasks/completed
 
 Uso:
 
-- Carga inicial del tablero pull del funcionario.
+- Carga de los listados del tablero Kanban segmentado. Devuelve un **DTO ligero (TaskSummaryResponse)** sin el `formSchema`.
 
 Response 200 (ejemplo):
 
@@ -60,26 +60,12 @@ Response 200 (ejemplo):
   {
     "instanceId": "6651f2ee-6c54-4b01-90e6-d701748f1111",
     "taskId": "6651f2ee-6c54-4b01-90e6-d701748f2222",
-    "nodeId": "node-15",
-    "departmentId": "dept-comercial",
-    "clientName": "Juan Perez",
     "policyName": "Alta de servicio",
+    "actionDescription": "Aprobar solicitud",
     "status": "AVAILABLE",
-    "availableAt": "2026-04-25T15:10:00Z",
-    "assignedAt": null,
     "deadline": "2026-04-25T17:10:00Z",
-    "blockedUserIds": ["funcionario1@bpm.com"],
     "overdue": false,
-    "actionType": "FORM",
-    "formSchema": [
-      {
-        "fieldName": "motivo_rechazo",
-        "description": "Motivo del rechazo",
-        "fieldType": "TEXT",
-        "required": true,
-        "options": []
-      }
-    ]
+    "departmentId": "dept-comercial"
   }
 ]
 ```
@@ -88,6 +74,42 @@ Precisión temporal:
 
 - Los deadlines se muestran y calculan con precisión de minutos (`HH:mm`).
 - El tiempo restante en UI debe usar diferencia exacta en minutos.
+
+### GET /tasks/{taskId}
+
+Uso:
+
+- Obtener el detalle completo de la tarea bajo demanda (On-Demand Loading), incluyendo el esquema dinámico (`formSchema`) necesario para trabajar en ella. Devuelve un **DTO pesado (TaskDetailResponse)**.
+
+Response 200 (ejemplo):
+
+```json
+{
+  "instanceId": "6651f2ee-6c54-4b01-90e6-d701748f1111",
+  "taskId": "6651f2ee-6c54-4b01-90e6-d701748f2222",
+  "taskName": "Aprobar solicitud",
+  "nodeId": "node-15",
+  "departmentId": "dept-comercial",
+  "clientName": "Juan Perez",
+  "policyName": "Alta de servicio",
+  "status": "AVAILABLE",
+  "availableAt": "2026-04-25T15:10:00Z",
+  "assignedAt": null,
+  "deadline": "2026-04-25T17:10:00Z",
+  "blockedUserIds": ["funcionario1@bpm.com"],
+  "overdue": false,
+  "actionType": "FORM",
+  "formSchema": [
+    {
+      "fieldName": "motivo_rechazo",
+      "description": "Motivo del rechazo",
+      "fieldType": "TEXT",
+      "required": true,
+      "options": []
+    }
+  ]
+}
+```
 
 Estados relevantes de tarea para mobile:
 

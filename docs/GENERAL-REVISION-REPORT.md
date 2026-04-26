@@ -396,3 +396,9 @@ El sistema creaba tareas (instancias de `TaskRecord`) únicamente para el primer
   - **Deserialización Asíncrona**: Se implementó `compute()` en `TicketRepositoryImpl` para delegar el parseo de JSON y el mapeo de modelos de dominio a un Isolate secundario, liberando el hilo de UI.
   - **Optimización de Layout**: Se refactorizó `DynamicFormWidget` para pre-calcular las etiquetas (`_formatLabel`) y los controladores en `initState`, eliminando lógica de procesamiento pesado del método `build()`.
   - **Integridad de Mapeo**: Se auditaron los transformadores de `formSchema` para asegurar iteraciones lineales (`.map().toList()`) y evitar cualquier recursividad accidental que pudiera causar bloqueos.
+
+### 17.5. Reconstrucción Total del Tablero Mobile (From Scratch)
+  - Se eliminó el `TableroPullNotifier` y toda lógica de estado acoplada a la vista para prevenir Jank y "Skipped frames".
+  - Se reescribió `TicketRepositoryImpl` para forzar todo parseo de red (`jsonDecode` y mapping de modelos) al uso del top-level method `_parseTaskList` envuelto con la API de `compute()` en Isolates independientes.
+  - Se refactorizó la UI a un solo `ConsumerWidget` puro, consumiendo estrictamente el estado inmutable a través de `.when(loading, error, data)`.
+  - Se introdujo un `Shimmer` skeleton loader optimizando el rendimiento y dando feedback inmediato al usuario en milisegundos.

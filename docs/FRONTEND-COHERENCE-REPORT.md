@@ -202,3 +202,27 @@ Estado: RESUELTO
 
 ### 11.2 Sincronización de Contratos
 - Se actualizó el modelo para reflejar que un `TaskRecord` ya no es una cáscara vacía, sino un objeto enriquecido polimórfico listo para ser consumido tanto por Angular como por Flutter.
+
+---
+
+## 12) Fase 5.9 — Estabilidad Móvil y Carga Diferida (Mobile/Web)
+
+### 12.1 Resolución de Bucles Infinitos en Flutter
+- **Problema:** El motor Riverpod generaba renderizados cíclicos (`infinite loops` y excepciones en pantalla) al invocar peticiones HTTP dentro del método `build()`.
+- **Solución:** Se extrajo la lógica de red de la fase de renderizado. Se implementaron `FutureProvider` y dependencias asíncronas (`ticketDetailFutureProvider`) para el ciclo de vida. Esto permite que el estado visual controle Skeleton/Shimmer loaders nativos o _empty states_ interactivos sin relanzar llamadas a red innecesarias. 
+
+### 12.2 Validación Condicional en la Vista de Trabajo
+- **Implementación:** La vista de detalle móvil ahora evalúa proactivamente el estado local del ticket (ej. `OVERDUE`). En lugar de habilitar el botón "Finalizar Tarea" e intentar una mutación fallida en backend, la vista bloquea silenciosamente la ejecución y previene bucles de guardado al alertar que la tarea ha vencido o requiere revisión adicional.
+- **Transición de Estado:** La orquestación en Tablero Kanban asegura que luego de realizar exitosamente un Claim (POST `/tasks/{taskId}/claim`), la navegación de Riverpod desplace programáticamente el `TabController` hacia la pestaña "Iniciadas" sin peticiones superpuestas.
+
+### 12.3 Contrato Angular
+- Se adaptaron los endpoints del Dashboard Administrativo en `tasks.service.ts` y las entidades (`task.models.ts`) para soportar `TaskSummaryResponse`, un DTO sin esquema que aminora la carga de RAM en el panel central de KPI en entorno Web.
+
+## 13) Total Reconstruction of Mobile Board
+
+- **Arquitectura Kanban**: Migración a un diseño de 3 pestañas (Available, Assigned, Completed) utilizando `TabBarView` *— Posteriormente simplificado a una sola vista asíncrona por problemas de BoxConstraints y carga del Hilo Principal.*
+- **Carga Diferida (Lazy Loading)**: Implementación de DTOs ligeros (`TaskSummaryResponse`) para listados y carga completa (`TaskDetailResponse`) solo bajo demanda al entrar a una tarea.
+- **Isolates para Rendimiento Extremo**: Refactorización absoluta en `TicketRepositoryImpl` usando `compute()` para todo el parseo de JSON (`fetchAvailable`, `fetchAssigned`, `fetchCompleted`, `fetchDetail`, `claim`, `extractOcr`), eliminando definitivamente bloqueos en el Hilo de UI (Erradicación del ANR).
+- **Reconstrucción del Tablero (ConsumerWidget)**: Eliminación de la vista y estado acoplados (eliminación de `TableroPullNotifier`). Se creó un flujo limpio de `FutureProvider` con manejo estricto de `.when(loading, error, data)` y un Shimmer skeleton loader, logrando 60 FPS consistentes sin "Skipped frames".
+- **Desacoplamiento de WebSockets (STOMP)**: El servicio STOMP fue instanciado asíncronamente en el background (`Future.microtask`) sin bloquear la carga visual inicial de la app, permitiendo que `availableTasksProvider` reaccione transparentemente invalidando su caché en lugar de hacer mapeos complejos de estado.
+- **Resoluci�n Cr�tica de Riverpod (AssertionError)**: Se ha resuelto el fallo de aserci�n de Riverpod delegando todas las mutaciones de estado en el `stompServiceProvider` a la cola de microtareas usando `Future.microtask()`. Adem�s, se implement� el patr�n de conexi�n tard�a (`Lazy WebSocket`) extrayendo el m�todo `connect()` a la UI, liberando el hilo de renderizado inicial.

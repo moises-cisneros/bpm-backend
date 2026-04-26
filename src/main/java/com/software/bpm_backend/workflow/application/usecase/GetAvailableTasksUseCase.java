@@ -2,7 +2,7 @@ package com.software.bpm_backend.workflow.application.usecase;
 
 import com.software.bpm_backend.policy.domain.model.Policy;
 import com.software.bpm_backend.policy.infrastructure.persistence.PolicyRepository;
-import com.software.bpm_backend.workflow.application.dto.AvailableTaskResponse;
+import com.software.bpm_backend.workflow.application.dto.TaskSummaryResponse;
 import com.software.bpm_backend.workflow.domain.model.ProcessInstance;
 import com.software.bpm_backend.workflow.domain.model.TaskStatus;
 import lombok.RequiredArgsConstructor;
@@ -53,7 +53,7 @@ public class GetAvailableTasksUseCase {
      * @param isAdmin      true si el caller tiene ROLE_ADMIN — omite el filtro de departamento.
      * @return lista de AvailableTaskResponse — vacía si no hay tareas disponibles
      */
-    public List<AvailableTaskResponse> execute(String departmentId, String userId, boolean isAdmin) {
+    public List<TaskSummaryResponse> execute(String departmentId, String userId, boolean isAdmin) {
         String normalizedDepartmentId = normalizeDepartmentId(departmentId);
 
         if (isAdmin) {
@@ -97,7 +97,7 @@ public class GetAvailableTasksUseCase {
                 .collect(Collectors.toMap(Policy::getId, Function.identity()));
 
         // Proyectar cada TaskRecord AVAILABLE del departamento como un DTO plano
-        List<AvailableTaskResponse> result = new ArrayList<>();
+        List<TaskSummaryResponse> result = new ArrayList<>();
 
         for (ProcessInstance instance : instances) {
             String policyName = policyMap.containsKey(instance.getPolicyId())
@@ -111,24 +111,15 @@ public class GetAvailableTasksUseCase {
                             && (isAdmin || Objects.equals(normalizedDepartmentId, normalizeDepartmentId(tr.getDepartmentId()))))
                     .filter(tr -> tr.getBlockedUserIds() == null || tr.getBlockedUserIds().stream().noneMatch(userId::equals))
                     .forEach(tr -> result.add(
-                            AvailableTaskResponse.builder()
+                            TaskSummaryResponse.builder()
                                     .instanceId(instance.getId())
                                     .taskId(tr.getId())
-                                    .taskName(tr.getName() != null ? tr.getName() : "Tarea sin nombre")
-                                    .nodeId(tr.getNodeId())
+                                    .actionDescription(tr.getName() != null ? tr.getName() : "Tarea sin nombre")
                                     .departmentId(tr.getDepartmentId())
-                                    .clientName(instance.getClientName())
                                     .policyName(policyName)
                                     .status(tr.getStatus().name())
-                                    .availableAt(tr.getStartedAt() != null
-                                            ? tr.getStartedAt().toString()
-                                            : null)
-                                    .assignedAt(tr.getAssignedAt() != null ? tr.getAssignedAt().toString() : null)
                                     .deadline(tr.getDeadline() != null ? tr.getDeadline().toString() : null)
-                                    .blockedUserIds(tr.getBlockedUserIds())
                                     .overdue(tr.getDeadline() != null && Instant.now().isAfter(tr.getDeadline()))
-                                    .actionType(tr.getActionType())
-                                    .formSchema(tr.getFormSchema())
                                     .build()
                     ));
         }

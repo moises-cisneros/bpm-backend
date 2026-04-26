@@ -8,10 +8,15 @@ import com.software.bpm_backend.workflow.application.dto.CompleteTaskResponse;
 import com.software.bpm_backend.workflow.application.dto.AdminTaskKpiResponse;
 import com.software.bpm_backend.workflow.application.dto.ReassignTaskRequest;
 import com.software.bpm_backend.workflow.application.dto.ReassignTaskResponse;
+import com.software.bpm_backend.workflow.application.dto.TaskDetailResponse;
+import com.software.bpm_backend.workflow.application.dto.TaskSummaryResponse;
 import com.software.bpm_backend.workflow.application.usecase.ClaimTaskUseCase;
 import com.software.bpm_backend.workflow.application.usecase.CompleteTaskUseCase;
 import com.software.bpm_backend.workflow.application.usecase.GetAdminTasksKpiUseCase;
 import com.software.bpm_backend.workflow.application.usecase.GetAvailableTasksUseCase;
+import com.software.bpm_backend.workflow.application.usecase.GetAssignedTasksUseCase;
+import com.software.bpm_backend.workflow.application.usecase.GetCompletedTasksUseCase;
+import com.software.bpm_backend.workflow.application.usecase.GetTaskDetailUseCase;
 import com.software.bpm_backend.workflow.application.usecase.ReassignTaskUseCase;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +55,9 @@ public class WorkflowController {
 
     private final ClaimTaskUseCase claimTaskUseCase;
     private final GetAvailableTasksUseCase getAvailableTasksUseCase;
+    private final GetAssignedTasksUseCase getAssignedTasksUseCase;
+    private final GetCompletedTasksUseCase getCompletedTasksUseCase;
+    private final GetTaskDetailUseCase getTaskDetailUseCase;
     private final CompleteTaskUseCase completeTaskUseCase;
     private final ReassignTaskUseCase reassignTaskUseCase;
     private final GetAdminTasksKpiUseCase getAdminTasksKpiUseCase;
@@ -66,7 +74,7 @@ public class WorkflowController {
      */
     @GetMapping("/available")
     @PreAuthorize("hasAnyRole('FUNCIONARIO', 'ADMIN')")
-    public ResponseEntity<List<AvailableTaskResponse>> getAvailableTasks(
+    public ResponseEntity<List<TaskSummaryResponse>> getAvailableTasks(
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestHeader("Authorization") String authHeader) {
 
@@ -75,12 +83,36 @@ public class WorkflowController {
         String departmentId = extractDepartmentId(token);
 
         String userId = userDetails.getUsername();
-        // El rol se verifica desde las autoridades de Spring Security (ya validadas).
-        // Esto evita re-parsear el JWT para el rol y es la fuente de verdad canónica.
         boolean isAdmin = hasAdminRole(userDetails);
-        List<AvailableTaskResponse> tasks = getAvailableTasksUseCase.execute(departmentId, userId, isAdmin);
+        List<TaskSummaryResponse> tasks = getAvailableTasksUseCase.execute(departmentId, userId, isAdmin);
 
         return ResponseEntity.ok(tasks);
+    }
+
+    @GetMapping("/assigned")
+    @PreAuthorize("hasAnyRole('FUNCIONARIO', 'ADMIN')")
+    public ResponseEntity<List<TaskSummaryResponse>> getAssignedTasks(
+            @AuthenticationPrincipal UserDetails userDetails) {
+        String userId = userDetails.getUsername();
+        List<TaskSummaryResponse> tasks = getAssignedTasksUseCase.execute(userId);
+        return ResponseEntity.ok(tasks);
+    }
+
+    @GetMapping("/completed")
+    @PreAuthorize("hasAnyRole('FUNCIONARIO', 'ADMIN')")
+    public ResponseEntity<List<TaskSummaryResponse>> getCompletedTasks(
+            @AuthenticationPrincipal UserDetails userDetails) {
+        String userId = userDetails.getUsername();
+        List<TaskSummaryResponse> tasks = getCompletedTasksUseCase.execute(userId);
+        return ResponseEntity.ok(tasks);
+    }
+
+    @GetMapping("/{taskId}")
+    @PreAuthorize("hasAnyRole('FUNCIONARIO', 'ADMIN')")
+    public ResponseEntity<TaskDetailResponse> getTaskDetail(
+            @PathVariable String taskId) {
+        TaskDetailResponse response = getTaskDetailUseCase.execute(taskId);
+        return ResponseEntity.ok(response);
     }
 
     /**

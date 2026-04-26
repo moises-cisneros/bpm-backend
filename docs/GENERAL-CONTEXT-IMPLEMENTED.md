@@ -344,3 +344,22 @@ Resumen transversal:
 - **Sinergia Frontend - Mobile**
   - GoJS inyecta dinámicamente el `departmentId` en el snapshot de exportación buscando la jerarquía de `parentId`, sin obligar al usuario a duplicar input en la UI.
   - Flutter utiliza el estado `actionType` no sólo para construir la UI con null-safety, sino para construir el payload específico esperado en `formData` y lograr transiciones exitosas y robustas en el flujo BPM.
+
+---
+
+## 12. Fase 5.9 Completada - Estabilidad Móvil y UX Kanban
+
+Resumen transversal:
+
+- **Optimización de Carga Diferida (Backend)**
+  - Se implementó un DTO ligero `TaskSummaryResponse` (Lazy Loading) que excluye `formSchema` y minimiza la huella de memoria para los endpoints de listado (`/available`, `/assigned`, `/completed`).
+  - Endpoint de detalle (`/tasks/{taskId}`) proporciona carga bajo demanda (On-Demand Loading) del DTO pesado `TaskDetailResponse` (que incluye el esquema dinámico de `actionType`).
+- **UX Kanban y Navegación (Mobile)**
+  - Rediseño de la arquitectura del tablero mediante `TicketBoardScreen` implementando 3 pestañas dinámicas (Por Hacer, Iniciadas, Finalizadas) respaldadas por `TabController`.
+  - Peticiones HTTP extraídas del hilo principal (`build()`) empleando asincronía avanzada con Riverpod (`FutureProvider` y `AsyncNotifier`).
+  - Flujo atómico auto-asignación: Al presionar "Asignar", se ejecuta reclamación en segundo plano y transiciona visualmente hacia "Iniciadas" invocando el detalle de la tarea sin bloquear la pantalla actual.
+- **Vista de Detalle Condicional (Mobile)**
+  - Transformación del detalle hacia una vista encapsulada completa (`TicketDetailScreen`) que elimina redundancias con los flujos modales.
+  - El formulario se deshabilita condicionalmente mediante un estado pendiente hasta su validación final, deteniendo posibles cuellos de botella y bucles infinitos en transiciones en progreso o vencidas (`OVERDUE`).
+- **Integridad y Contratos (Web/Mobile)**
+  - Los contratos API Angular se sincronizaron armónicamente con la nueva firma `TaskSummaryResponse`, permitiendo que el Dashboard administrativo lea sin disrupciones y evalúe KPIs con mínima latencia de red.
