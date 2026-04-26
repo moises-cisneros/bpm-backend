@@ -1,7 +1,7 @@
 # API-CONTRACT-MOBILE
 
-Version: 2026-04-26 (Fase 4 + Fase 5)
-Base URL: <http://localhost:8080/api/v1>
+Version: 2026-04-26 (Fase 5.6 - entorno estricto + minutos)
+Base URL: `<API_BASE_URL>/api/v1`
 Tipado cliente: estricto (Freezed + JsonSerializable)
 
 Este contrato define la integracion de Flutter con el backend BPM para el flujo operativo del funcionario.
@@ -13,6 +13,23 @@ Alcance de esta fase:
 - OCR no es prioridad y no se incluye en este contrato.
 
 ## 1) Protocolo general
+
+### 1.1 Regla obligatoria de entorno (.env)
+
+- Prohibido hardcodear hosts (`localhost`, `127.0.0.1`, túneles o IPs) en código fuente.
+- `DioClient` debe leer exclusivamente `API_BASE_URL` desde `.env`.
+- `StompClient` debe leer exclusivamente `WS_BASE_URL` desde `.env`.
+- `WS_BASE_URL` debe iniciar con `ws://` o `wss://` y no debe concatenar protocolos duplicados.
+
+Formato requerido:
+
+- `API_BASE_URL=http://10.0.2.2:8080` (sin `/` final)
+- `WS_BASE_URL=ws://10.0.2.2:8080/ws` (incluye path `/ws`)
+
+Fallbacks operativos del cliente Flutter (si `.env` no existe):
+
+- `API_BASE_URL=http://10.0.2.2:8080`
+- `WS_BASE_URL=ws://10.0.2.2:8080/ws`
 
 1. Auth
 
@@ -52,6 +69,11 @@ Response 200 (ejemplo):
   }
 ]
 ```
+
+Precisión temporal:
+
+- Los deadlines se muestran y calculan con precisión de minutos (`HH:mm`).
+- El tiempo restante en UI debe usar diferencia exacta en minutos.
 
 Estados relevantes de tarea para mobile:
 

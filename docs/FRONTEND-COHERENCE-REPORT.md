@@ -173,3 +173,23 @@ Estado: RESUELTO
   - listan funcionarios por área,
   - muestran badge `ASSIGNED`/`LIBRE` por usuario.
 - Fuente de datos: endpoint `GET /api/v1/dashboard/departments-status`.
+
+## 10) Fase 5.6 — Coherencia validada
+
+### 10.1 Modal de publicación
+
+- Mantiene centrado absoluto (`position: fixed`, `top/left: 50%`, `translate(-50%, -50%)`).
+- Conserva `max-height` y `overflow-y: auto`.
+- Botón **Cancelar** operativo.
+
+### 10.2 Calculadora reactiva de SLA (minutos)
+
+- Se añadió selector de **Minutos** por cada nodo ACTION.
+- El contador de "Tiempo Total Disponible / Asignado / Restante" resta ahora días + horas + minutos de forma reactiva.
+- Publicación bloqueada cuando algún nodo queda con SLA <= 0 o cuando la suma excede la ventana disponible.
+
+### 10.3 Swimlanes GoJS: ID interno, nombre visible
+
+- El nodo conserva `departmentId` para contrato backend.
+- El header visual del swimlane resuelve el nombre legible desde el catálogo de departamentos cargado en estado.
+- Si no existe catálogo, muestra fallback seguro (`label`).

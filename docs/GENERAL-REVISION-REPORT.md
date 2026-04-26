@@ -174,3 +174,166 @@ Confirmaciones:
   - generación de `TaskRecord`,
   - penalización/reasignación con `blockedUserIds`.
 - El endpoint nuevo funciona como proyección de lectura y no altera el ciclo de vida original.
+
+## 9. Balance general Fase 5.6
+
+Estado: ✅ Comunicación transversal funcional y precisión temporal alineada.
+
+Validaciones de coherencia:
+
+- **Backend ↔ Web (SLA):**
+  - El payload de publicación ahora intercambia `days/hours/minutes`.
+  - El backend consolida a minutos sin pérdida para ruta crítica y deadlines.
+- **Backend ↔ Web (Disponibilidad de tareas):**
+  - Se robusteció el cruce de `departmentId` para evitar listas vacías por diferencias de serialización.
+  - Web dispara `GET /api/v1/tasks/available` después de login y al reconectar STOMP.
+- **Backend ↔ Mobile (Conectividad):**
+  - Mobile consume exclusivamente `API_BASE_URL` y `WS_BASE_URL` desde `.env`.
+  - Se eliminaron rutas estáticas hardcodeadas en conectividad principal.
+- **Backend ↔ Mobile (Tareas):**
+  - Mobile dispara carga de tareas disponibles al validar sesión y al completar login.
+  - Presentación de deadline y tiempo restante opera con granularidad de minutos.
+
+Conclusión:
+
+- Las tres capas comparten el mismo contrato temporal y flujo operativo, manteniendo exactitud de tiempos y consistencia de datos entre publicación, asignación y visualización.
+
+---
+
+## 10. Hotfix Crítico — Bloqueo del Editor Web tras Publicar (2026-04-26)
+
+**Estado:** ✅ Implementado en 3 capas
+
+### Causa Raíz
+
+Cuando el admin pulsaba “Publicar” y el backend respondía 200 OK, el editor
+angular marcaba el canvas como `readOnly` pero **no desconectaba el cliente STOMP**.
+Esto permitía que el pipeline de debounce de `DiagramSyncService` continuara
+emitiendo actualizaciones automáticas al topic `/app/diagram/{policyId}/update`
+cada vez que GoJS disparaba un evento `ModelChanged` residual.
+
+El backend recibía esos frames, detectaba `PolicyStatus.PUBLISHED` y lanzaba
+`PolicyNotEditableException`, contaminando los logs con stack traces que no
+aportaban información operativa.
+
+### Correcciones Aplicadas
+
+| Capa | Archivo | Cambio |
+|------|---------|--------|
+| **Angular** | `designer-actions.service.ts` | Tras el 200 OK de `/publish`, se llama `this.sync.disconnect()` inmediatamente después de `callbacks.setReadOnly(true)`. Esto cierra el pipeline STOMP de edición, eliminando los envíos residuales. |
+| **Spring Boot** | `PolicyDiagramController.java` | El guard de PUBLISHED cambia de `throw PolicyNotEditableException` a `log.debug + return`. Los frames residuales se ignoran silenciosamente — son ecos del frontend, no errores operativos reales. |
+| **Spring Boot** | `PolicyDiagramController.java` | Se elimina el `import` de `PolicyNotEditableException` que quedó sin uso. |
+
+### Secuencia Correcta Post-Publicación
+
+```
+1. Admin confirma SLA + click “Publicar ahora”
+2. Angular: POST /api/v1/policies/{id}/publish → 200 OK
+3. Angular: callbacks.setReadOnly(true)  ← canvas en modo lectura
+4. Angular: this.sync.disconnect()       ← STOMP desconectado
+5. Angular: showToast("Política publicada...")
+6. Backend: cualquier frame residual que llegue → log.debug + return (silencioso)
+```
+
+### Por qué se desconecta el WebSocket (no solo se pausa)
+
+Desconectar es preferible a pausar porque:
+- Impide que un reconectar-automático del STOMP reanude envíos.
+- Libera recursos de sesión en el broker Spring.
+- Equivale semánticamente al cierre de sesión de edición.
+
+---
+
+## 11. Hotfix — Admin ve todas las tareas globales (2026-04-26 v2)
+
+**Estado:** ✅ Implementado con verificación explícita de rol
+
+### Causa Raíz
+
+Los logs mostraban `departmentId : null` cuando el admin consultaba
+`GET /api/v1/tasks/available`. La versión anterior inferia el rol "global" desde
+`departmentId==null`, pero esto era frágil: si el JWT del admin alguna vez
+incluyera un `departmentId`, el filtro glob quedaría desactivado silenciosamente.
+
+### Corrección Final (versión 2)
+
+| Capa | Archivo | Cambio |
+|------|---------|--------|
+| **Backend** | `WorkflowController.java` | Extrae `isAdmin` de `UserDetails.getAuthorities()` — fuente canónica de Spring Security. Pasa el flag como tercer argumento a `execute()`. |
+| **Backend** | `WorkflowController.java` | Nuevo método privado `hasAdminRole(UserDetails)` — evita re-parsear el JWT para el rol. |
+| **Backend** | `GetAvailableTasksUseCase.java` | Firma cambia a `execute(departmentId, userId, isAdmin)`. Cuando `isAdmin=true`, el filtro de departamento se omite en el stream Java (la query MongoDB no cambia). Cuando `isAdmin=false` y `departmentId==null`, retorna lista vacía con log `WARN`. |
+
+### Comportamiento Resultante
+
+| Usuario | `isAdmin` | `departmentId` | Tareas visibles |
+|---------|-----------|---------------|-----------------|
+| Funcionario | false | ID válido | Solo las de su departamento |
+| Admin global | true | null | Todas las AVAILABLE (todos los deptos) |
+| Admin con depto | true | ID válido | Todas las AVAILABLE (por ser admin) |
+
+---
+
+## 12. Hotfix — Flutter SockJS Bypass via `/websocket` (2026-04-26)
+
+**Estado:** ✅ Implementado
+
+### Causa Raíz
+
+El backend expone `/ws` con `withSockJS()`. SockJS realiza primero un
+handshake HTTP (polling) antes de escalar a WebSocket. La librería
+`stomp_dart_client` con `StompConfig` (raw WebSocket) no habla el protocolo
+SockJS, por lo que la conexión fallaba con un error de protocolo 400.
+
+El bypass es usar el transporte raw WebSocket que SockJS registra en
+`<base>/websocket`, que acepta conexiones WebSocket directas sin el handshake
+SockJS intermedio.
+
+### Corrección Aplicada
+
+| Archivo | Cambio |
+|---------|--------|
+| `stomp_service.dart` | `_resolveWsUrl()` ahora toma la URL del `.env` y **añade `/websocket`** al final automáticamente antes de conectar. |
+| `stomp_service.dart` | Se elimina el trailing slash de la URL base antes de concatenar. |
+| `stomp_service.dart` | Docstring actualizado: documenta el bypass de SockJS y advierte que el `.env` debe declarar la base sin el sufijo. |
+
+### Flujo de Conexión Corregido
+
+```
+.env: WS_BASE_URL=wss://swift-wings-clean.loca.lt/ws
+        ↓ _resolveWsUrl()
+URL final: wss://swift-wings-clean.loca.lt/ws/websocket
+        ↓ WebSocket handshake directo
+Spring Boot SockJS raw transport endpoint
+```
+
+---
+
+## 13. Hotfix — Backoff Exponencial en Reconexión STOMP (2026-04-26)
+
+**Estado:** ✅ Implementado en Angular y ya presente en Flutter
+
+### Problema
+
+Con el túnel `loca.lt` caído o inestable, tanto la app móvil como el frontend
+web reintentaban la conexión cada 5 segundos de forma fija, generando decenas
+de entradas de log por minuto y saturando el túnel.
+
+### Corrección Angular (`stomp.service.ts`)
+
+| Componente | Antes | Después |
+|------------|-------|---------|
+| `reconnectDelay` | 5000 ms fijo | Exponencial: 5s → 10s → 20s → 40s → 80s → 120s (cap) |
+| `beforeConnect` | — | Incrementa `reconnectAttempts` y actualiza `reconnectDelay` en `rxStomp.configure()` |
+| `connected$` | Solo `warmupAvailableTasks()` | Resetea `reconnectAttempts=0` y vuelve a delay base |
+| `disconnect()` | Solo `deactivate()` | Añade `reconnectAttempts=0` para que la próxima sesión empiece desde 5s |
+
+### Estado Flutter
+
+`simple_stomp_client.dart` ya tenía backoff exponencial implementado
+(`_initialDelayMs=2000`, `_maxDelayMs=60000`, doble en cada reintento).
+Ninguna modificación requerida.
+
+`stomp_service.dart` usa `reconnectDelay: Duration(seconds: 5)` de
+`stomp_dart_client`, que es la duración fija entre intentos del cliente de
+alto nivel. El control de backoff real ocurre en `simple_stomp_client.dart`.
+

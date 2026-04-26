@@ -2,7 +2,6 @@ package com.software.bpm_backend.policy.infrastructure.web;
 
 import com.software.bpm_backend.policy.application.dto.DiagramUpdateRequest;
 import com.software.bpm_backend.policy.application.usecase.DiagramPersistenceCoordinator;
-import com.software.bpm_backend.policy.domain.exception.PolicyNotEditableException;
 import com.software.bpm_backend.policy.domain.exception.PolicyNotFoundException;
 import com.software.bpm_backend.policy.domain.model.Node;
 import com.software.bpm_backend.policy.domain.model.NodeCategory;
@@ -91,9 +90,14 @@ public class PolicyDiagramController {
 
         // 2. Verificar que la política está en DRAFT — PUBLISHED es inmutable
         if (PolicyStatus.PUBLISHED.equals(policy.getStatus())) {
-            log.warn("[STOMP DIAGRAM] Admin '{}' intentó editar política PUBLISHED '{}'.",
-                    actor, policyId);
-            throw new PolicyNotEditableException(policyId);
+            // Ignorar silenciosamente: estos frames son 'ecos' del pipeline debounce
+            // del frontend que llegan después de que el frontend ya desconectó STOMP.
+            // Lanzar una excepción aquí solo mancharía los logs con stack traces sin
+            // valor operativo. La política sigue siendo inmutable — simplemente no
+            // se procesa el payload.
+            log.debug("[STOMP DIAGRAM] Update ignorado: política '{}' ya está PUBLISHED. actor='{}', sessionId='{}'",
+                    policyId, actor, sessionId);
+            return;
         }
 
         // Escudo anti-sobreescritura: bloquear payload vacío accidental salvo clear-all explícito.

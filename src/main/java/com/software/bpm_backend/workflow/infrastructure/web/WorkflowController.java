@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Controller de operaciones de tareas/workflow.
@@ -71,11 +72,13 @@ public class WorkflowController {
 
         String token = authHeader.substring(7);
 
-        String departmentId = jwtService.extractClaim(
-                token, claims -> claims.get("departmentId", String.class));
+        String departmentId = extractDepartmentId(token);
 
         String userId = userDetails.getUsername();
-        List<AvailableTaskResponse> tasks = getAvailableTasksUseCase.execute(departmentId, userId);
+        // El rol se verifica desde las autoridades de Spring Security (ya validadas).
+        // Esto evita re-parsear el JWT para el rol y es la fuente de verdad canónica.
+        boolean isAdmin = hasAdminRole(userDetails);
+        List<AvailableTaskResponse> tasks = getAvailableTasksUseCase.execute(departmentId, userId, isAdmin);
 
         return ResponseEntity.ok(tasks);
     }
@@ -100,8 +103,7 @@ public class WorkflowController {
         String token = authHeader.substring(7);
 
         // Extraer departmentId del JWT — el cliente no puede manipularlo
-        String departmentId = jwtService.extractClaim(
-                token, claims -> claims.get("departmentId", String.class));
+        String departmentId = extractDepartmentId(token);
 
         String assigneeId = userDetails.getUsername();
 
@@ -151,5 +153,28 @@ public class WorkflowController {
                 userDetails.getUsername(),
                 request.getNewDeadlineMinutes());
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Verifica si el UserDetails tiene ROLE_ADMIN usando las autoridades de Spring Security.
+     * Fuente de verdad canónica: el SecurityContext ya validó el JWT antes de llegar aquí.
+     */
+    private boolean hasAdminRole(UserDetails userDetails) {
+        return userDetails.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+    }
+
+    private String extractDepartmentId(String token) {
+        Object rawClaim = jwtService.extractClaim(token, claims -> claims.get("departmentId"));
+        if (rawClaim instanceof String value) {
+            return value;
+        }
+        if (rawClaim instanceof Map<?, ?> map) {
+            Object oid = map.get("$oid");
+            if (oid instanceof String value) {
+                return value;
+            }
+        }
+        return rawClaim != null ? String.valueOf(rawClaim) : null;
     }
 }

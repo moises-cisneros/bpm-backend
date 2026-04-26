@@ -288,3 +288,24 @@ Resumen de cierre:
 - Mobile:
   - Se mantiene integración con `ThemeData` global.
   - Se conserva bloqueo de UI para `OVERDUE` o `deadline < now()`.
+
+---
+
+## 9. Fase 5.6 Completada
+
+Resumen transversal:
+
+- **Refinamiento SLA minuto a minuto**
+  - Backend: `PolicyPublishRequest` y `SlaConfiguration` soportan `days/hours/minutes`.
+  - Cálculo canónico por nodo: `(días * 1440) + (horas * 60) + minutos`.
+  - Deadlines operativos conservan precisión en minutos en web y mobile.
+- **Dashboard renovado**
+  - Web: Home con tarjetas rápidas + monitor por departamentos.
+  - Backend: endpoints de soporte para estado por área y estado `ASSIGNED`.
+- **Estabilización operativa**
+  - Bug de tareas invisibles mitigado con normalización robusta de `departmentId` (JWT vs Mongo).
+  - Trigger de carga de tareas disponibles tras login/reconexión reforzado en clientes.
+- **Entornos Mobile sin hardcode**
+  - `DioClient` usa `API_BASE_URL` desde `.env`.
+  - `StompClient` usa `WS_BASE_URL` desde `.env` con validación de protocolo.
+  - Eliminada dependencia de rutas de red estáticas en conectividad principal.

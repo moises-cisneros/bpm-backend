@@ -1,41 +1,55 @@
-# Documento de Contexto y Correcciones: UI/UX, Lógica de SLA y Dashboard (Fase 5.5)
+# Documento de Contexto: Fase 5.6 - Refinamiento de Tiempos, UI/UX y Sincronización Operativa
 
-Este documento detalla las correcciones inmediatas requeridas en la Interfaz de Usuario (Angular y Flutter) y el ajuste en la lógica de cálculo de tiempos (SLA) para la publicación de políticas. No se debe alterar la arquitectura base del backend que ya fue aprobada, sino refinar la experiencia y las reglas de presentación.
+Este documento establece las correcciones críticas para el cierre de la Fase 5 y el inicio de la Fase 6. El enfoque principal es la precisión en la gestión de tiempos (SLA), la integridad de la UI/UX y la resolución de la falla de visibilidad de tareas detectada en los logs.
 
-## 1. Correcciones Críticas de UI/UX y Estilos
+## 1. Refactor de SLA: Inclusión de Minutos (Fullstack)
 
-El sistema de diseño no se está aplicando correctamente. Se deben ejecutar las siguientes correcciones:
+La gestión de vencimientos debe ser exacta y coincidir con el selector de fecha global.
 
-* **Aplicación Global de Tema:** Forzar la aplicación de las variables de CSS (Angular) y el `ThemeData` (Flutter) definidos en la arquitectura original. Los componentes deben respetar la paleta de colores y tipografía del proyecto.
-* **Posicionamiento del Modal de Publicación:** El modal de Angular (desplegado al publicar en el `policy-designer`) aparece cortado en la parte inferior central. Se debe refactorizar su CSS para que tenga un posicionamiento centrado en pantalla (`position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);`), con un `max-height` y `overflow-y: auto` si el contenido es muy largo.
-* **Controles del Modal:** Es obligatorio agregar un botón de **"Cancelar"** en el modal de publicación que cierre la vista sin emitir ninguna acción y limpie el estado temporal.
+* **Backend:** Actualizar el DTO de publicación (`PolicyPublishRequest`) y el modelo de `SlaConfiguration` para incluir el campo `minutes`. La lógica de validación de la ruta crítica ahora debe considerar `(días * 1440) + (horas * 60) + minutos`.
+* **Frontend (Angular):** El modal de publicación debe incluir un tercer selector numérico para **Minutos**. Este debe restarse del "Tiempo Total Disponible" junto con los días y horas.
+* **Mobile (Flutter):** El cronómetro y el cálculo del `deadline` en la tarjeta de tarea debe ser preciso hasta el minuto, reflejando el tiempo exacto configurado desde el administrador.
 
-## 2. Refactor de la Lógica de Tiempos (SLA) en Publicación
+## 2. Mejoras de UI/UX y Visualización (Web - Angular)
 
-La configuración de tiempos por acción en el modal de publicación debe ser rediseñada para ser intuitiva y matemática:
+* **Lienzo GoJS:** Al añadir o visualizar *Swimlanes*, el texto visual (label) debe mostrar el **Nombre del Departamento** recuperado del catálogo, no su ID. El ID permanece como dato oculto para el contrato con el backend, pero la UX debe ser amigable.
+* **Home Dashboard:** Se requiere una reconstrucción estética y funcional. La página de inicio debe ser un centro de mando con:
+  * Tarjetas de acceso rápido a "Políticas" y "KPIs".
+  * Monitor de Departamentos: Listado de áreas que, al expandirse, muestren los funcionarios activos y un indicador de si tienen tareas asignadas (`ASSIGNED`) o están libres.
 
-* **Nombres, no IDs:** El listado de acciones a configurar debe mostrar el `label` o nombre visual del nodo, **nunca** el ID técnico crudo.
-* **Unidad de Tiempo (Días y Horas):** Se elimina el uso de "minutos" genéricos. Los selectores deben permitir configurar explícitamente "Días" y "Horas".
-* **Calculadora de Tiempo Disponible:** 1.  Al abrir el modal, el usuario define la Fecha y Hora global de vencimiento (`expiresAt`).
-  2.  El sistema calcula inmediatamente el **Tiempo Total Disponible** restando la Fecha/Hora Actual a la Fecha/Hora de Vencimiento.
-  3.  A medida que el administrador asigna Días/Horas a cada acción, este Tiempo Total Disponible debe disminuir visualmente en pantalla hasta llegar a 0.
-  4.  **Validación estricta:** El sistema no debe permitir que la suma del tiempo de las acciones supere el Tiempo Total Disponible (no se puede publicar si el contador llega a números negativos).
+## 3. Conectividad y Variables de Entorno (Mobile - Flutter)
 
-## 3. Nuevo Dashboard de Inicio (Home Page - Angular)
+**Prohibición de Hardcode:** Queda estrictamente prohibido el uso de direcciones `localhost`, `127.0.0.1` o URLs de túneles insertadas directamente en el código de servicios o repositorios.
 
-La pantalla principal del administrador debe dejar de ser un lienzo vacío y convertirse en un centro de control operativo.
+* **Enfoque:** Todas las peticiones deben consumir `API_BASE_URL` y `WS_BASE_URL` desde el archivo `.env`.
+* **Corrección de Sintaxis:** Asegurar que `WS_BASE_URL` use el protocolo correcto (ej. `wss://link-del-tunel.loca.lt/ws`) eliminando duplicados de `https://`.
 
-* **Paneles de Navegación Rápida:** Implementar tarjetas interactivas (Widgets) que redirijan a los módulos principales:
-  * Gestión de Políticas (Diseñador).
-  * Métricas y KPIs.
-* **Monitor de Departamentos en Vivo:** * Renderizar tarjetas por cada Departamento existente en el sistema.
-  * **Interactividad:** Al hacer clic en un departamento, se debe expandir (o abrir un panel lateral/modal) mostrando la lista de funcionarios activos pertenecientes a esa área.
-  * **Estado de Tareas:** Junto al nombre de cada funcionario, se debe indicar visualmente si tienen alguna tarea activa (`ASSIGNED`) en este momento o si están inactivos/libres.
+## 4. Auditoría de Flujo: Caso de las "Tareas Invisibles"
 
-## 4. Base Estable (No Modificar)
+Tras analizar los logs de ejecución, se ha detectado que el flujo de asignación se rompe tras el login:
 
-Los agentes de IA deben construir sobre lo que ya funciona. **No se debe alterar lo siguiente:**
+1. **Hecho:** La política se publica y la instancia se crea en `process_instances` con su respectivo `departmentId`.
+2. **Hecho:** El funcionario (`comercial@bpm.com`) hace login exitoso.
+3. **Falla:** No existe constancia en los logs de que el cliente (Web/Mobile) esté disparando `GET /api/v1/tasks/available`.
+4. **Acción Requerida:** * Verificar que el servicio de tareas se ejecute inmediatamente después del apretón de manos (handshake) del socket o el éxito del login.
 
-* **Modelo de Datos Backend:** Los campos `publishedAt`, `expiresAt`, `slaConfiguration` en MongoDB ya están correctos.
-* **Seguridad y Penalizaciones:** El bloqueo atómico de `claim` para usuarios en `blockedUserIds` y el endpoint `POST /tasks/{taskId}/reassign` funcionan según el contrato.
-* **Cronómetro Mobile:** La validación en Flutter que bloquea la UI si `now > deadline` o el status es `OVERDUE` debe mantenerse. Solo asegúrense de que reciba correctamente la data tras arreglar el modal de Angular.
+* Validar que el `departmentId` del usuario en la colección `users` sea idéntico al `departmentId` en el `TaskRecord` de la instancia. Si hay discrepancia, el funcionario jamás verá la tarea aunque el backend responda 200 OK (enviará una lista vacía `[]`).
+
+---
+
+## 5. Resumen de Tareas para Agentes de IA
+
+### Tarea A: Backend (Spring Boot)
+>
+> "Actualiza el `SlaConfiguration` para soportar minutos. Ajusta `WorkflowService` para que al activar un nodo, el `deadline` sume días, horas y minutos. Verifica que el filtro de `getAvailableTasks` use estrictamente el `departmentId` del JWT contra el del `TaskRecord`."
+
+### Tarea B: Frontend (Angular)
+>
+> "Corrige el modal de publicación: céntralo, añade botón 'Cancelar' y el selector de 'Minutos'. En el diseñador de GoJS, mapea el `departmentId` de los swimlanes para que el texto visual sea el nombre del departamento. Rediseña la Home con paneles de métricas y monitor de funcionarios."
+
+### Tarea C: Mobile (Flutter)
+>
+> "Elimina URLs quemadas. Configura el `DioClient` y el `StompClient` para leer exclusivamente del `.env`. Asegúrate de que tras el login se dispare automáticamente la carga de tareas disponibles y que el `TicketCard` muestre el tiempo de vencimiento incluyendo los minutos."
+
+---
+**Nota para el equipo:** El objetivo de esta fase es que el sistema sea estéticamente profesional y técnicamente infalible en la gestión del tiempo. No se aceptarán soluciones que no respeten el sistema de diseño o que dependan de configuraciones manuales de red en el código.

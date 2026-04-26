@@ -181,3 +181,44 @@ falta nodo START en el diagrama. policyId='...', actor='...', incomingNodes=4, i
 
 1. La Fase 4 (IA en lienzo + proxy) se mantiene independiente del flujo base mobile.
 2. El backlog de preparacion backend mobile se documenta en `docs/BACKEND-PREP-FOR-MOBILE.md`.
+
+## 7) Fase 5.6 — Bug "Tareas Invisibles" (departmentId Token vs Mongo)
+
+### Causa raíz
+
+- El filtro de `getAvailableTasks` asumía comparación directa string-to-string de `departmentId`.
+- En escenarios mixtos (claims JWT serializados distinto o valores legacy tipo objeto serializado), la comparación exacta devolvía lista vacía aun con tareas `AVAILABLE`.
+
+### Solución aplicada
+
+- Normalización defensiva del `departmentId` antes de filtrar tareas:
+  - extracción robusta desde JWT (soporta `String` y shape tipo `{"$oid":"..."}`),
+  - normalización del `departmentId` almacenado en `TaskRecord` antes de comparar.
+- El query base en Mongo ahora busca por `status=AVAILABLE`, y el cruce definitivo por departamento se realiza con IDs normalizados en memoria.
+
+### Resultado esperado
+
+- `GET /api/v1/tasks/available` vuelve a listar tareas correctas para el funcionario autenticado cuando el `departmentId` coincide semánticamente aunque su serialización difiera.
+
+## 8) Incidente de deserialización SLA (post refinamiento 5.6)
+
+### Síntoma
+
+- Publicación de políticas fallaba por incompatibilidad entre payload frontend y DTO backend del SLA.
+- El backend esperaba estructura anidada de SLA y el cliente enviaba/consumía minutos como valor plano.
+
+### Causa
+
+- Desalineación de contrato entre `PolicyPublishRequest` y el payload generado por el modal de publicación.
+- La deserialización de Jackson no podía mapear consistentemente cuando el campo se enviaba en formato distinto al esperado.
+
+### Corrección aplicada
+
+- Se normalizó el contrato a payload plano: `slaConfiguration: { "<nodeId>": <minutes:int> }`.
+- `PolicyPublishRequest` usa `Map<String, Integer>` para recepción numérica explícita.
+- Se mantuvo `SlaConfiguration` con campos `Integer` y `@JsonFormat(shape = NUMBER_INT)` para compatibilidad controlada de tipado numérico.
+
+### Resultado
+
+- El endpoint `POST /api/v1/policies/{id}/publish` procesa SLA numérico sin errores de parseo.
+- La validación de ruta crítica y creación de `TaskRecord` inicial se ejecutan con valores enteros consistentes.

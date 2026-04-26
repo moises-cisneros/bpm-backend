@@ -347,14 +347,20 @@ public class PolicyManagementService {
                 continue;
             }
             Node target = nodesById.get(edge.getTargetNodeId());
-            if (target == null || target.getType() == NodeType.SWIMLANE || target.getType() == NodeType.START) {
+            if (target == null || target.getType() != NodeType.ACTION) {
                 continue;
             }
             int minutes = slaConfiguration.getOrDefault(target.getId(), 60);
+            String departmentId = resolveDepartmentId(target, nodesById);
+            if (departmentId == null || departmentId.isBlank()) {
+                log.warn("[PUBLISH TASK INIT] Nodo ACTION '{}' sin departmentId resoluble. policyId='{}'",
+                        target.getId(), policy.getId());
+                continue;
+            }
             initialTasks.add(TaskRecord.builder()
                     .id(UUID.randomUUID().toString())
                     .nodeId(target.getId())
-                    .departmentId(resolveDepartmentId(target, nodesById))
+                    .departmentId(departmentId)
                     .status(TaskStatus.AVAILABLE)
                     .startedAt(publishedAt)
                     .deadline(publishedAt.plusSeconds(minutes * 60L))
@@ -363,7 +369,12 @@ public class PolicyManagementService {
         }
 
         if (initialTasks.isEmpty()) {
-            return;
+            long actionNodes = policy.getNodes().stream()
+                    .filter(node -> node != null && node.getType() == NodeType.ACTION)
+                    .count();
+            throw new IllegalArgumentException(
+                    "No se generaron TaskRecord iniciales. Verifica departamentos en nodos ACTION. policyId='"
+                            + policy.getId() + "', actionNodes=" + actionNodes);
         }
 
         ProcessInstance instance = ProcessInstance.builder()

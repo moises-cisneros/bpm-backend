@@ -1,6 +1,6 @@
 # API Contract Web (Angular)
 
-Version: 2026-04-23 (Fase 3 - sincronización y persistencia)
+Version: 2026-04-26 (Fase 5.6 - SLA por minutos + Dashboard)
 Base URL REST: [http://localhost:8080](http://localhost:8080)
 WebSocket endpoint: [ws://localhost:8080/ws](ws://localhost:8080/ws) (SockJS)
 
@@ -206,8 +206,16 @@ Request body (obligatorio):
 {
   "expiresAt": "2026-04-30T23:59:00Z",
   "slaConfiguration": {
-    "action-node-1": 120,
-    "action-node-2": 90
+    "action-node-1": {
+      "days": 0,
+      "hours": 2,
+      "minutes": 15
+    },
+    "action-node-2": {
+      "days": 0,
+      "hours": 1,
+      "minutes": 30
+    }
   }
 }
 ```
@@ -215,7 +223,8 @@ Request body (obligatorio):
 Reglas:
 
 - `expiresAt` siempre en UTC (ISO-8601).
-- `slaConfiguration` usa `nodeId -> minutos`.
+- `slaConfiguration` usa `nodeId -> { days, hours, minutes }`.
+- El backend consolida el SLA por nodo como: `(days * 1440) + (hours * 60) + minutes`.
 - Todos los nodos `ACTION` deben tener SLA > 0.
 - El backend valida que la ruta crítica no exceda la ventana `publishedAt -> expiresAt`.
 
@@ -326,6 +335,13 @@ Notas:
 
 - `assigned=true` indica que el funcionario tiene al menos una tarea activa en estado asignado (`IN_PROGRESS` u `OVERDUE`).
 - La relación continúa normalizada por `departmentId`.
+
+## 3.2) Endpoints operativos del Home Dashboard (Fase 5.6)
+
+Los siguientes endpoints alimentan el Home renovado (métricas + monitor de departamentos):
+
+- `GET /api/v1/dashboard/departments-status`: áreas + funcionarios + estado `ASSIGNED/LIBRE`.
+- `GET /api/v1/tasks/admin/kpi`: tarjetas KPI rápidas del estado de tareas administrativas.
 
 ## 4) IA para comandos de diagrama
 
