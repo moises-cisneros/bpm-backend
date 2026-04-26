@@ -77,8 +77,13 @@ public class GlobalExceptionHandler {
         detail.setType(URI.create("/errors/policy-graph-invalid"));
         detail.setProperty("timestamp", Instant.now());
         detail.setProperty("errors", ex.getErrors());
+        // IDs de nodos con problemas para que el frontend los resalte en el canvas.
+        if (!ex.getInvalidNodeIds().isEmpty()) {
+            detail.setProperty("invalidNodeIds", ex.getInvalidNodeIds());
+        }
         return detail;
     }
+
 
     @ExceptionHandler(TaskAlreadyClaimedException.class)
     public ProblemDetail handleTaskAlreadyClaimed(TaskAlreadyClaimedException ex) {

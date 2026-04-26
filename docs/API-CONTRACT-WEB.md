@@ -605,3 +605,44 @@ Headers permitidos:
 - Content-Type
 - Accept
 - allowedHeaders: \*
+
+## 10) Reglas de Integridad Estructural del Payload STOMP (Fase 3)
+
+### 10.1 Nodos obligatorios
+
+Todo payload enviado via STOMP debe contener **al menos un nodo START y un nodo END**.  
+Si el backend detecta que falta alguno, rechaza silenciosamente la persistencia y emite un log `[DIAGRAM INTEGRITY]`.
+
+**Impacto en frontend:**
+
+- Los nodos START y END tienen `deletable: false` en GoJS — el usuario no puede borrarlos con teclado ni con menú.
+- Si por bug o desincronización el payload llega sin ellos, el backend actúa como última línea de defensa.
+
+### 10.2 Protección de links de DECISION
+
+Los links que salen de nodos de tipo DECISION **no pueden borrarse manualmente** desde el lienzo.  
+El `BpmCommandHandler` en `diagram-factory.ts` bloquea `canDeleteSelection()` si algún link seleccionado parte de un DECISION.  
+La única forma de modificar esas conexiones es editar el nodo desde el panel de propiedades.
+
+### 10.3 Reemplazo atómico de edges
+
+Al recibir el payload, el backend hace un reemplazo completo (`$set`) de la lista de edges en MongoDB.  
+No existen "edges fantasma": si un edge fue borrado en el frontend y no aparece en el payload, se elimina de la BD en esa misma operación.
+
+### 10.4 Diccionario de errores de publicación (traducción a lenguaje natural)
+
+El frontend traduce todos los errores técnicos del endpoint `POST /publish` (status 400) antes de mostrarlos:
+
+| Patrón técnico detectado | Mensaje en UI |
+|---|---|
+| `START` + `out-degree\|sin salida` | "El proceso debe tener una flecha que salga desde el nodo Inicio." |
+| `END` + `in-degree\|multiple` | "El paso de Fin solo puede recibir una conexión entrante." |
+| `node END` + `in/out-degree` | "El flujo debe terminar correctamente: el paso de Fin debe tener una sola entrada y no debe tener salidas." |
+| `isolated\|not connected\|unreachable` | "Hay pasos en el diagrama que no están conectados al flujo principal. Conéctalos con flechas." |
+| `loopCount\|loop.*null\|ciclo.*sin` | "Falta definir la cantidad de repeticiones para el bucle. Edita el nodo de ciclo y especifica un valor." |
+| `formSchema.*empty\|sin.*campo` | "Un paso de acción no tiene campos configurados. Abre su configuración y añade al menos un campo." |
+| `DECISION` + `condition\|SI\|NO` | "El nodo de decisión debe tener exactamente dos salidas etiquetadas SI y NO." |
+| `in-degree\|out-degree` (genérico) | "Hay conexiones del flujo que no son válidas. Revisa cómo entran y salen las flechas de cada paso." |
+| UUID visible en mensaje | "Hay un problema en la estructura del flujo. Revisa las conexiones entre pasos y vuelve a intentar." |
+
+Los UUIDs nunca se muestran al usuario final. El servicio los filtra y reemplaza por `[nodo]` como fallback.

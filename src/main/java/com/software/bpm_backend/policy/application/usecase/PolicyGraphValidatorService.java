@@ -119,8 +119,9 @@ public class PolicyGraphValidatorService {
 
             if (nodeType == NodeType.END) {
                 endCount++;
-                if (in != 1 || out != 0) {
-                    errors.add("El nodo END '" + nodeId + "' debe tener in-degree=1 y out-degree=0.");
+                // END acepta múltiples entradas (in >= 1) pero ninguna salida.
+                if (in < 1 || out != 0) {
+                    errors.add("El nodo END '" + nodeId + "' debe tener al menos una entrada y ninguna salida (out-degree=0).");
                 }
                 continue;
             }
@@ -140,8 +141,10 @@ public class PolicyGraphValidatorService {
             }
 
             if (nodeType == NodeType.ACTION) {
-                if (in != 1 || out > 1) {
-                    errors.add("El nodo ACTION/estandar '" + nodeId + "' debe tener in-degree=1 y out-degree<=1.");
+                // ACTION acepta múltiples entradas (ej. PARALLEL o múltiples ramas convergentes)
+                // pero solo una salida.
+                if (in < 1 || out > 1) {
+                    errors.add("El nodo ACTION '" + nodeId + "' debe tener al menos una entrada y como máximo una salida (out-degree<=1).");
                 }
             }
         }

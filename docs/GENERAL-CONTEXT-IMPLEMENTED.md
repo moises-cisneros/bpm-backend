@@ -1,6 +1,6 @@
 # CONTEXTO-GENERAL-IMPLEMENTADO.md — Estado del Sistema BPM
 
-**Última Actualización:** 2026-04-24 — Hotfix visual + paridad label  
+**Última Actualización:** 2026-04-25 — Actualización del contexto
 **Proyecto:** BPM Platform — Parcial1-SW1-2026
 
 ---
@@ -110,9 +110,12 @@ Otros clientes suscritos al canal
 ### 3.1 Validación de Grafos UML en Tiempo Real
 
 | Regla | Validador | Momento |
-|-------|-----------|---------|
+|-------|-----------|---------| 
 | Exactamente 1 nodo START | `PolicyGraphValidatorService` | Publicación |
-| Exactamente 1 nodo END | `PolicyGraphValidatorService` | Publicación |
+| Al menos 1 nodo END | `PolicyGraphValidatorService` | Publicación |
+| START: in=0, out=1 | `PolicyGraphValidatorService` + `linkValidation` GoJS | Publicación + Tiempo real |
+| END: in>=1, out=0 (múltiples entradas permitidas) | `PolicyGraphValidatorService` + `linkValidation` GoJS | Publicación + Tiempo real |
+| ACTION: in>=1, out<=1 (múltiples entradas permitidas) | `PolicyGraphValidatorService` + `linkValidation` GoJS | Publicación + Tiempo real |
 | Todos los nodos conectados (grafo conexo) | `PolicyGraphValidatorService` | Publicación |
 | Nodos DECISION CONDITIONAL con exactamente 2 aristas SI/NO | `validateConditionalDecisionEdges` | Publicación |
 | Nodos DECISION LOOP con `loopCount > 0` | `validateNodeConfiguration` | Publicación |
@@ -122,6 +125,7 @@ Otros clientes suscritos al canal
 | Etiquetado automático SI/NO en enlaces de decisión | `diagram-factory.ts` | Tiempo real (frontend) |
 | Bloqueo de edición manual de etiquetas SI/NO | Link template `editable: false` | Tiempo real (frontend) |
 | Unificación legacy de nombre | `label` acepta `actionName`/`nodeName` vía `@JsonAlias` | Persistencia/DTO |
+
 
 ### 3.2 Persistencia Geométrica Bidireccional
 
@@ -173,5 +177,76 @@ Otros clientes suscritos al canal
 | POST | `/api/v1/policies/{id}/publish` | Publicar política (validación de grafo) | Admin |
 | DELETE | `/api/v1/policies/{id}` | Eliminar draft | Admin |
 | STOMP | `/app/diagram/{id}/update` | Actualización de diagrama en tiempo real | Admin |
-| POST | `/api/v1/ai/diagram-commands` | Proxy AI para comandos de diagrama | Admin |
+| POST | `/api/v1/ai/diagram/command` | Proxy AI para comandos de diagrama | Admin |
 | GET | `/api/v1/departments` | Listar departamentos | Admin/Funcionario |
+
+---
+
+## 5.1 Readiness Mobile (Fase 5)
+
+### Capacidades backend disponibles para iniciar mobile
+
+1. Login JWT: `POST /api/v1/auth/login`.
+2. Tablero pull: `GET /api/v1/tasks/available`.
+3. Claim atomico: `POST /api/v1/tasks/{taskId}/claim`.
+4. Complete de tarea: `PATCH /api/v1/tasks/{taskId}/complete`.
+5. STOMP de tickets por departamento: `/topic/tickets/{departmentName}` con validacion de JWT en CONNECT/SUBSCRIBE.
+
+### Brechas para cerrar flujo mobile completo
+
+1. Falta endpoint de render de tarea: `GET /tasks/{taskId}/render` (o equivalente bajo `/api/v1/tasks/...`).
+2. Falta validacion semantica completa de submit contra schema activo (422 consistente).
+3. OCR no es prioridad de Fase 5 y queda fuera de alcance en esta etapa.
+
+### Relacion con Fase 4 (IA en lienzo + proxy)
+
+1. La Fase 4 se mantiene activa e independiente.
+2. El avance de mobile no depende de completar Fase 4 para habilitar CU operativos del funcionario.
+
+---
+
+## 6. Reglas de Protección e Integridad (Fase 3 — 2026-04-25)
+
+### 6.1 Nodos no borrables
+
+| Nodo | Mecanismo |
+|------|-----------|
+| START | `deletable: false` en GoJS template |
+| END | `deletable: false` en GoJS template |
+
+### 6.2 Links de DECISION protegidos
+
+- `BpmCommandHandler.canDeleteSelection()` bloquea cualquier intento de borrar links cuyo `fromNode.type === 'DECISION'`.
+- El usuario debe modificar las conexiones desde el panel de propiedades del nodo DECISION.
+
+### 6.3 Integridad en persistencia (backend)
+
+- `DiagramPersistenceCoordinator.persistEnvelope()` verifica que el payload contenga al menos un `type=START` y un `type=END`.
+- Si faltan → el update se rechaza sin lanzar excepción. Log: `[DIAGRAM INTEGRITY]`.
+
+### 6.4 Pipeline de borrado completo (sin código adicional)
+
+```
+Usuario presiona Delete en GoJS
+    │
+    ▼ (GoJS CommandHandler — BpmCommandHandler)
+canDeleteSelection() → ¿es link de DECISION? → bloquea / permite
+    │
+    ▼ (transacción GoJS completada)
+ModelChangedListener (canvas.component.ts)
+    │
+    ▼
+getSnapshot() → incluye nodos y edges restantes (sin el borrado)
+    │
+    ▼ (STOMP)
+DiagramPersistenceCoordinator → auditoría START/END → MongoDB
+    │
+    ▼ (broadcast)
+Otros clientes actualizados en tiempo real
+```
+
+### 6.5 Humanización de errores de publicación
+
+- `designer-actions.service.ts → toUserFriendlyMessage()`: 9 categorías de errores.
+- Los UUIDs se filtran antes de mostrarse al usuario.
+- Ver tabla completa en `FRONTEND-COHERENCE-REPORT.md §7`.

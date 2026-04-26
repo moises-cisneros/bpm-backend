@@ -5,6 +5,12 @@
 > Última actualización: 2026-04-24. Base URL: `http://localhost:8080`  
 > FastAPI (inaccesible desde el exterior): `http://localhost:8000`
 
+## Nota de planeacion de fases
+
+1. Este contrato pertenece funcionalmente a la Fase 4 (IA en lienzo + proxy service-ai).
+2. La ejecucion de Fase 5 mobile no depende de cerrar primero esta fase para los CU operativos de funcionario.
+3. OCR no forma parte de este contrato ni del alcance prioritario de inicio mobile.
+
 ---
 
 ## Principio Fundamental de Seguridad

@@ -76,3 +76,38 @@ Scope: Diseñador BPM Web (Angular + GoJS) - Fase 3
 4. Incluir `loc`, `size`, `width`, `height` en nodos afectados por resize.
 5. Exigir `decisionType` explicito y `loopCount > 0` para LOOP.
 6. En NOTIFICATION, enviar `templateId` entero positivo en `formSchema`.
+
+## 5) Control de Borrado Controlado (Fase 3 — 2026-04-25)
+
+### 5.1 Nodos START y END — `deletable: false`
+
+**Estado: IMPLEMENTADO**
+
+- Archivo: `diagram-factory.ts` — `createTerminatorTemplate()`
+- Los templates de START y END tienen `deletable: false` en la configuración del `go.Node`.
+- GoJS rechaza cualquier intento de borrado (teclado Delete/Supr, menú contextual, Edit→Delete) sin necesidad de interceptar el CommandHandler.
+
+### 5.2 Links de DECISION — BpmCommandHandler
+
+**Estado: IMPLEMENTADO**
+
+- Archivo: `diagram-factory.ts` — clase `BpmCommandHandler extends go.CommandHandler`
+- `canDeleteSelection()` retorna `false` si algún link seleccionado tiene `fromNode.data.type === 'DECISION'`.
+- Esto bloquea borrado de links de decisión en **cualquier mecanismo** de borrado del usuario (teclado, menú, shortcut).
+- Los links de DECISION solo pueden modificarse desde el panel de propiedades del nodo.
+
+### 5.3 Sincronización STOMP post-borrado
+
+**Estado: YA IMPLEMENTADO (confirmado)**
+
+- `canvas.component.ts` tiene un `ModelChangedListener` que detecta **cualquier** transacción GoJS (incluidas las de borrado).
+- Al completar la transacción, emite `localChange` → `DiagramSyncService.publishLocalChange()` → STOMP → backend.
+- No se necesita listener adicional: el pipeline ya cubre borrado por teclado.
+
+### 5.4 Borrado en cascada de edges
+
+**Estado: NATIVO EN GoJS**
+
+- GoJS elimina automáticamente los links conectados cuando se borra un nodo.
+- El `ModelChangedListener` captura toda la transacción (nodo + links) y la incluye en el snapshot.
+- No se necesita lógica adicional de cascada en el frontend.

@@ -99,3 +99,37 @@ Cumplimientos relevantes:
 - Angular diagnostics: sin errores.
 - Build (`npm run build`): exitoso.
 - Tests de Karma/Chrome: no concluyentes en entorno local por crash del launcher de Chrome (incidente de entorno, no de compilacion TS).
+
+## 7) Humanización de Errores de Publicación (Fase 3 — 2026-04-25)
+
+**Archivo:** `designer-actions.service.ts` — método `toUserFriendlyMessage()`
+
+Los errores técnicos del backend (status 400 al publicar) se transforman antes de llegar a la UI.
+El diccionario cubre 9 patrones con prioridad ordenada:
+
+| # | Patrón detectado | Mensaje al usuario |
+|---|---|---|
+| 1 | `START` + `out-degree / sin salida` | "El proceso debe tener una flecha que salga desde el nodo Inicio." |
+| 2 | `END` + `in-degree / multiple` | "El paso de Fin solo puede recibir una conexión entrante." |
+| 3 | `node END` + `in/out-degree` | "El flujo debe terminar correctamente: el paso de Fin debe tener una sola entrada y no debe tener salidas." |
+| 4 | `isolated / not connected / unreachable` | "Hay pasos en el diagrama que no están conectados al flujo principal. Conéctalos con flechas." |
+| 5 | `loopCount / loop null / ciclo sin` | "Falta definir la cantidad de repeticiones para el bucle. Edita el nodo de ciclo y especifica un valor." |
+| 6 | `formSchema empty / sin campo` | "Un paso de acción no tiene campos configurados. Abre su configuración y añade al menos un campo." |
+| 7 | `DECISION` + `SI / NO / condition` | "El nodo de decisión debe tener exactamente dos salidas etiquetadas SI y NO." |
+| 8 | `in-degree / out-degree` (genérico) | "Hay conexiones del flujo que no son válidas. Revisa cómo entran y salen las flechas de cada paso." |
+| 9 | UUID visible / mención técnica de nodo | "Hay un problema en la estructura del flujo. Revisa las conexiones entre pasos y vuelve a intentar." |
+
+**Regla adicional:** Los UUIDs nunca se exponen. Si un mensaje llega al fallback final sin clasificar, los UUIDs son reemplazados por `[nodo]` automáticamente.
+
+## 8) Reglas de Borrado Controlado en GoJS (Fase 3 — 2026-04-25)
+
+| Elemento | Protección | Mecanismo |
+|---|---|---|
+| Nodo START | No borrable | `deletable: false` en template GoJS |
+| Nodo END | No borrable | `deletable: false` en template GoJS |
+| Link de DECISION | No borrable desde UI | `BpmCommandHandler.canDeleteSelection()` |
+| Nodo ACTION | Borrable | Comportamiento estándar GoJS |
+| Links de ACTION | Borrado en cascada | Nativo GoJS — capturado por ModelChangedListener |
+
+El pipeline STOMP post-borrado **ya estaba implementado** (ModelChangedListener → localChange → STOMP).  
+No se requirió ningún listener adicional para persistir borrados en la DB.

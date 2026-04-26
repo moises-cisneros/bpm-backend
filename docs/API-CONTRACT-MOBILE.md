@@ -1,71 +1,87 @@
 # API-CONTRACT-MOBILE
 
-Version: 2026-04-23 (Fase 3)
-Base URL: http://localhost:8080/api/v1/mobile
+Version: 2026-04-25 (Fase 5)
+Base URL: <http://localhost:8080/api/v1>
 Tipado cliente: estricto (Freezed + JsonSerializable)
 
-Este contrato define la integracion de Flutter con el motor BPM para render dinamico de tareas y envio de resultados.
+Este contrato define la integracion de Flutter con el backend BPM para el flujo operativo del funcionario.
+
+Alcance de esta fase:
+
+- Incluye tablero pull, claim atomico, confirmacion y complete.
+- Incluye soporte WebSocket STOMP para actualizacion en vivo.
+- OCR no es prioridad y no se incluye en este contrato.
 
 ## 1) Protocolo general
 
 1. Auth
 
 - Header obligatorio: Authorization: Bearer <JWT>
-- Rol esperado de ejecucion: ROLE_FUNCIONARIO
+- Rol esperado de ejecucion: ROLE_FUNCIONARIO (ROLE_ADMIN tambien puede consumir en pruebas operativas)
 
-1. Regla de versionado funcional
+1. Regla de identidad de departamento
 
-- El cliente no debe cachear schema indefinidamente.
-- El server puede rechazar submit si la version activa de politica difiere del schema local.
+- El cliente mobile no envia departmentName en requests.
+- El backend extrae departmentName desde el JWT.
 
-## 2) Endpoints clave para Flutter
+## 2) Endpoints disponibles hoy (backend implementado)
 
-### GET /tasks/{id}/render
+### GET /tasks/available
 
 Uso:
 
-- Obtener definicion dinamica de tarea para construir DynamicFormWidget.
+- Carga inicial del tablero pull del funcionario.
+
+Response 200 (ejemplo):
+
+```json
+[
+  {
+    "instanceId": "6651f2ee-6c54-4b01-90e6-d701748f1111",
+    "taskId": "6651f2ee-6c54-4b01-90e6-d701748f2222",
+    "nodeId": "node-15",
+    "departmentName": "Comercial",
+    "clientName": "Juan Perez",
+    "policyName": "Alta de servicio",
+    "status": "AVAILABLE",
+    "availableAt": "2026-04-25T15:10:00Z"
+  }
+]
+```
+
+### POST /tasks/{taskId}/claim
+
+Uso:
+
+- Auto-asignacion atomica de una tarea available.
 
 Response 200 (ejemplo):
 
 ```json
 {
-  "taskId": "d290f1ee-6c54-4b01-90e6-d701748f0851",
-  "actionType": "FORM",
-  "schema": [
-    {
-      "fieldName": "numeroSolicitud",
-      "description": "Numero unico del tramite",
-      "fieldType": "TEXT",
-      "required": true,
-      "options": []
-    }
-  ],
-  "instructions": "Complete la informacion obligatoria antes de enviar"
+  "instanceId": "6651f2ee-6c54-4b01-90e6-d701748f1111",
+  "taskId": "6651f2ee-6c54-4b01-90e6-d701748f2222",
+  "assigneeId": "funcionario@bpm.com",
+  "departmentName": "Comercial",
+  "status": "IN_PROGRESS",
+  "message": "Tarea reclamada correctamente"
 }
 ```
 
-Notas:
-
-- `actionType` define renderer mobile (`FORM`, `UPLOAD_DOCUMENT`, `REGISTER_DATA`, `APPROVAL`, `NOTIFICATION`).
-- `schema` se usa para inflar DynamicFormWidget.
-
-### POST /tasks/{id}/submit
+### PATCH /tasks/{taskId}/complete
 
 Uso:
 
-- Enviar datos capturados y adjuntos de evidencia.
+- Completar tarea en progreso enviando formData.
 
-Request body (ejemplo):
+Request body:
 
 ```json
 {
-  "data": {
-    "field_id": "value"
-  },
-  "files": [
-    "base64_or_multipart"
-  ]
+  "formData": {
+    "fieldA": "value",
+    "fieldB": true
+  }
 }
 ```
 
@@ -73,43 +89,95 @@ Response 200 (ejemplo):
 
 ```json
 {
-  "taskId": "d290f1ee-6c54-4b01-90e6-d701748f0851",
-  "status": "COMPLETED",
+  "instanceId": "6651f2ee-6c54-4b01-90e6-d701748f1111",
+  "taskId": "6651f2ee-6c54-4b01-90e6-d701748f2222",
+  "taskStatus": "COMPLETED",
+  "instanceStatus": "ACTIVE",
   "message": "Tarea completada"
 }
 ```
 
-## 3) Codigos de estado especificos
+## 3) WebSocket STOMP para tablero pull
+
+1. Handshake:
+
+- Endpoint: /ws
+- JWT en header Authorization durante CONNECT.
+
+1. Suscripcion de tickets:
+
+- Destino: /topic/tickets/{departmentName}
+- Regla: funcionario solo puede suscribirse a su propio departmentName.
+
+1. Evento de nueva disponibilidad:
+
+```json
+{
+  "taskId": "6651f2ee-6c54-4b01-90e6-d701748f2222",
+  "nodeId": "node-15",
+  "departmentName": "Comercial",
+  "availableAt": "2026-04-25T15:10:00Z"
+}
+```
+
+## 4) Endpoints requeridos antes de cerrar Fase 5 completa
+
+Estos contratos no estan implementados aun en backend y deben habilitarse para el flujo mobile de formulario dinamico:
+
+1. GET /tasks/{taskId}/render
+
+- Debe devolver actionType, formSchema y metadata de render para la tarea especifica.
+
+1. Endpoint de submit dedicado (opcional de diseno)
+
+- Si se decide mantener solo PATCH /complete, documentar ese path como canonico.
+- Si se agrega POST /tasks/{taskId}/submit, debe mapear internamente a la misma logica de negocio para evitar divergencia.
+
+Nota:
+
+- OCR no forma parte de estos requerimientos previos.
+
+## 5) Codigos de estado esperados en mobile
+
+1. 400 Bad Request
+
+- Payload invalido (por ejemplo formData nulo).
+
+1. 401 Unauthorized
+
+- Token ausente, invalido o expirado.
+
+1. 403 Forbidden
+
+- Rol sin permisos para la operacion.
+
+1. 404 Not Found
+
+- Tarea inexistente.
 
 1. 409 Conflict
 
-- Tarea ya procesada o reclamada por otro actor (escenario de latencia).
+- Tarea ya reclamada o no esta en estado esperado.
 
 1. 422 Unprocessable Entity
 
-- El payload enviado no coincide con el `formSchema` activo de la politica.
+- Reservado para validacion semantica contra schema activo cuando se implemente render/validacion completa.
 
-1. 503 Service Unavailable
+## 6) Reglas de seguridad y consistencia
 
-- Motor de estados recalculando flujo o dependencia temporalmente no disponible.
-- Recomendacion cliente: reintento exponencial con backoff.
+1. El cliente no puede enviar departmentName como fuente de verdad.
+2. Cualquier intento de inyectar schema desde mobile debe ignorarse/rechazarse.
+3. El backend debe validar estado de tarea antes de claim/complete.
 
-## 4) Reglas de seguridad y consistencia
+## 7) Modelos sugeridos para Flutter
 
-1. El cliente solo envia `data` y `files`.
-2. Cualquier intento de inyectar/modificar schema desde mobile debe ser ignorado y/o rechazado.
-3. El backend valida que el submit respete el schema activo y la asignacion de tarea.
+1. AvailableTaskDto
+2. ClaimTaskResponseDto
+3. CompleteTaskRequestDto
+4. CompleteTaskResponseDto
+5. ApiProblemDetail
 
-## 5) Recomendacion Freezed (Flutter)
+Resiliencia recomendada:
 
-Modelos sugeridos:
-
-1. `TaskRenderResponse`
-2. `DynamicFieldSchema`
-3. `TaskSubmitRequest`
-4. `ApiProblemDetail`
-
-Para resiliencia:
-
-1. Mapear `422` y `409` a estados de UI recuperables.
-2. En `503`, habilitar cola local temporal y retry exponencial.
+1. Mapear 409 a rollback local sin crash.
+2. Reconexion STOMP con re-suscripcion automatica al canal de departamento.

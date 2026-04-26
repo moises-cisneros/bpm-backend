@@ -89,3 +89,95 @@ Ambito: Fase 3 - Acciones Dinamicas y Nodos de Decision
 
 - Riesgo: colision entre edicion de propiedades y sincronizacion geometrica concurrente.
 - Mitigacion actual: debounce/throttle/dirty-checking; recomendado versionado optimista en Fase 4.
+
+## 5) Auditoría de Integridad Estructural (Fase 3 — 2026-04-25)
+
+### 5.1 Verificación de nodos obligatorios (START / END)
+
+**Estado: IMPLEMENTADO**
+
+- Archivo: `DiagramPersistenceCoordinator.java` — método `persistEnvelope()`
+- Lógica: antes de sobrescribir nodos/edges en MongoDB, se verifica que el payload contenga al menos un nodo con `type=START` y uno con `type=END`.
+- Si alguno falta → log `[DIAGRAM INTEGRITY]` y retorno sin persistir (no se lanza excepción para no interrumpir el canal WebSocket).
+- Esta verificación actúa como **última línea de defensa** complementaria a la protección `deletable: false` en el frontend.
+
+```
+[DIAGRAM INTEGRITY] Payload rechazado por integridad estructural:
+falta nodo START en el diagrama. policyId='...', actor='...', incomingNodes=4, incomingEdges=3
+```
+
+### 5.2 Reemplazo atómico de edges (confirmación)
+
+**Estado: YA IMPLEMENTADO (confirmado)**
+
+- `policy.setEdges(envelope.edges())` reemplaza la lista completa.
+- Spring Data MongoDB emite un `$set` sobre el documento completo → no existen "edges fantasma".
+- Edges borrados en el frontend dejan de existir en la siguiente persistencia exitosa.
+
+### 5.3 Protección de sesión post-cierre
+
+**Estado: IMPLEMENTADO (previo)**
+
+- `DiagramPersistenceCoordinator.clearSession(sessionId)` cancela debounces pendientes al desconectar un cliente (via `WebSocketSessionEventsListener`).
+- Garantiza que snapshots incompletos de sesiones cerradas no se persistan tarde.
+
+### 5.4 Persistencia inmediata de borrados (hotfix — 2026-04-25)
+
+**Estado: IMPLEMENTADO**
+
+**Problema:** Al borrar un nodo/link con teclado (Delete/Suprimir), el `ModelChangedListener` solo enviaba el snapshot con `applyChanges=false` a menos que el usuario hiciera otra acción manual. El borrado llegaba al backend pero no se persistía en MongoDB.
+
+**Solución — Frontend (`canvas.component.ts`):**
+- Añadido listener `SelectionDeleted` que fuerza `applyChanges=true` en cada borrado confirmado por GoJS.
+- El pipeline es: Delete → GoJS confirma transacción → `SelectionDeleted` → `getSnapshot()` → `applyChanges=true` → STOMP → `DiagramPersistenceCoordinator` → MongoDB.
+
+### 5.5 Enriquecimiento del ProblemDetail de publicación con IDs de nodos (hotfix — 2026-04-25)
+
+**Estado: IMPLEMENTADO**
+
+- `PolicyGraphValidationException` ahora extrae con regex UUID todos los IDs de nodos mencionados en los mensajes de error → `invalidNodeIds: Set<String>`.
+- `GlobalExceptionHandler` expone `invalidNodeIds` en el ProblemDetail del status 400.
+- El frontend recibe los IDs en `designerActions.publishInvalidNodeIds` (signal) para futura integración visual (resaltar nodos en rojo en GoJS).
+
+**Ejemplo de ProblemDetail enriquecido:**
+```json
+{
+  "type": "/errors/policy-graph-invalid",
+  "status": 400,
+  "errors": ["El nodo ACTION 'abc-123...' debe tener al menos una entrada..."],
+  "invalidNodeIds": ["abc-123-..."]
+}
+```
+
+### 5.6 Limpieza de nodos huérfanos antes de publicar (hotfix — 2026-04-25)
+
+**Estado: IMPLEMENTADO — Frontend**
+
+- `canvas.component.ts → sanitizeDiagramBeforePublish()`: elimina del modelo GoJS nodos sin `group`/`parentId` que no sean Pool/Swimlane estructurales.
+- `policy-designer.component.ts`: llama a sanitize + flush + 800ms de espera antes de `/publish`.
+- Esto previene errores 400 causados por artefactos de GoJS (nodos temporales que GoJS crea internamente y que nunca debieron persistirse).
+
+## 6) Preparacion Backend para Fase 5 Mobile
+
+### 6.1 Estado confirmado para iniciar mobile
+
+1. Implementado: `POST /api/v1/auth/login`.
+2. Implementado: `GET /api/v1/tasks/available`.
+3. Implementado: `POST /api/v1/tasks/{taskId}/claim`.
+4. Implementado: `PATCH /api/v1/tasks/{taskId}/complete`.
+5. Implementado: STOMP `/topic/tickets/{departmentName}` con validacion de JWT y restriccion por departamento.
+
+### 6.2 Brechas backend a cerrar para evitar errores de contrato mobile
+
+1. Exponer endpoint de render de tarea por `taskId` para entregar `actionType + formSchema`.
+2. Definir contrato canonico de submit (mantener PATCH /complete o agregar alias POST /submit sin duplicar logica).
+3. Incorporar validacion semantica de submit contra schema activo para respuesta 422 consistente.
+
+### 6.3 Alcance excluido en esta etapa
+
+1. OCR no es prioritario para el inicio de Fase 5 y no se considera bloqueante.
+
+### 6.4 Dependencia de fases
+
+1. La Fase 4 (IA en lienzo + proxy) se mantiene independiente del flujo base mobile.
+2. El backlog de preparacion backend mobile se documenta en `docs/BACKEND-PREP-FOR-MOBILE.md`.

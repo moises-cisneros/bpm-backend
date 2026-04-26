@@ -239,8 +239,28 @@ public class DiagramPersistenceCoordinator {
             }
         }
 
+        // ── Auditoría de integridad estructural ──────────────────────────────────
+        // Un diagrama válido siempre debe contener al menos un START y un END.
+        // Si el payload los omite (ej. borrado accidental o bug de sincronización),
+        // rechazar la actualización para preservar la integridad en MongoDB.
+        boolean hasStart = envelope.nodes().stream()
+                .anyMatch(n -> n != null && "START".equalsIgnoreCase(String.valueOf(n.getType())));
+        boolean hasEnd = envelope.nodes().stream()
+                .anyMatch(n -> n != null && "END".equalsIgnoreCase(String.valueOf(n.getType())));
+        if (!hasStart || !hasEnd) {
+            log.warn("[DIAGRAM INTEGRITY] Payload rechazado por integridad estructural: " +
+                            "falta nodo {} en el diagrama. policyId='{}', actor='{}', " +
+                            "incomingNodes={}, incomingEdges={}",
+                    !hasStart ? "START" : "END",
+                    envelope.policyId(), envelope.actor(),
+                    envelope.nodes().size(), envelope.edges().size());
+            return;
+        }
+        // ────────────────────────────────────────────────────────────────────────
+
         policy.setNodes(envelope.nodes());
         policy.setEdges(envelope.edges());
+
 
         // Normalizar formSchema según ActionType antes de persistir (CONTEXT.MD §2)
         formSchemaEnforcer.enforceAll(policy.getNodes());
