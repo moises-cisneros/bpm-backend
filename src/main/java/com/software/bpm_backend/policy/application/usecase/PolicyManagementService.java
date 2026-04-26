@@ -365,6 +365,8 @@ public class PolicyManagementService {
                     .startedAt(publishedAt)
                     .deadline(publishedAt.plusSeconds(minutes * 60L))
                     .blockedUserIds(new ArrayList<>())
+                    .actionType(target.getActionType())
+                    .formSchema(target.getFormSchema())
                     .build());
         }
 
@@ -392,8 +394,9 @@ public class PolicyManagementService {
     }
 
     private String resolveDepartmentId(Node node, Map<String, Node> nodesById) {
-        if (node.getParentId() != null) {
-            Node parent = nodesById.get(node.getParentId());
+        String parentRef = node.getParentId() != null ? node.getParentId() : node.getGroup();
+        if (parentRef != null) {
+            Node parent = nodesById.get(parentRef);
             return parent != null ? parent.getDepartmentId() : null;
         }
         return node.getDepartmentId();

@@ -188,6 +188,8 @@ public class WorkflowStateMachine {
                     .status(TaskStatus.AVAILABLE)
                     .startedAt(Instant.now())
                     .deadline(calculateDeadline(instance, targetNode.getId(), Instant.now()))
+                    .actionType(targetNode.getActionType())
+                    .formSchema(targetNode.getFormSchema())
                     .build();
             records.add(taskToActivate);
         }
@@ -215,15 +217,17 @@ public class WorkflowStateMachine {
      * Nunca retorna un nombre de texto — siempre un ObjectId o null.
      */
     private String resolveDepartmentId(Node node, Policy policy) {
-        // Caso 1: el propio nodo es un SWIMLANE (tiene departmentId directo)
-        if (node.getParentId() == null) {
-            return node.getDepartmentId() != null ? node.getDepartmentId() : null;
+        String parentRef = node.getParentId() != null ? node.getParentId() : node.getGroup();
+        
+        // Caso 1: el nodo tiene padre (o grupo) → leer departmentId del Swimlane padre
+        if (parentRef != null) {
+            return findNode(policy.getNodes(), parentRef)
+                    .map(Node::getDepartmentId)
+                    .orElse(null);
         }
 
-        // Caso 2: el nodo tiene padre → leer departmentId del Swimlane padre
-        return findNode(policy.getNodes(), node.getParentId())
-                .map(Node::getDepartmentId)
-                .orElse(null);
+        // Caso 2: el propio nodo es un SWIMLANE o tiene departmentId directo
+        return node.getDepartmentId();
     }
 
     /**

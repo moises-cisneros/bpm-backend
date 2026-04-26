@@ -309,3 +309,19 @@ Resumen transversal:
   - `DioClient` usa `API_BASE_URL` desde `.env`.
   - `StompClient` usa `WS_BASE_URL` desde `.env` con validación de protocolo.
   - Eliminada dependencia de rutas de red estáticas en conectividad principal.
+
+---
+
+## 10. Fase 5.7 Completada - Motor Polimórfico Integrado
+
+Resumen transversal:
+
+- **Instanciación Polimórfica (Backend)**
+  - `TaskRecord` ahora almacena `actionType` y `formSchema`.
+  - Al publicar (`WorkflowService`/`ProcessInstanceFactory`) y al generar ciclos (`WorkflowStateMachine`), el backend extrae estos datos directamente del nodo `ACTION` y el `departmentId` del nodo padre (swimlane) para inyectarlos en la tarea, preservando el modelo semántico en tiempo de ejecución.
+  - La proyección `AvailableTaskResponse` incluye esta metadata.
+- **Frontend y JSON Contract**
+  - El frontend de Angular inyecta `actionType`, `formSchema`, `group` y `parentId` dentro de los nodos en cada snapshot `STOMP` y payload `/publish`.
+- **UI Dinámica (Mobile)**
+  - `AvailableTaskDto` y el modelo de dominio `Ticket` en Flutter incluyen `actionType` y parsean de forma segura `formSchema`.
+  - `DynamicFormWidget` actúa como orquestador visual para renderizar componentes adaptados al `actionType` (`FORM`, `UPLOAD_DOCUMENT`, `REGISTER_DATA`, `APPROVAL`), eliminando los crashes de null-schema y previniendo bucles visuales en Flutter.

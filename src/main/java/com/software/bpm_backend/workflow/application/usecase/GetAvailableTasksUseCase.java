@@ -65,10 +65,13 @@ public class GetAvailableTasksUseCase {
             return List.of();
         }
         // Buscar instancias que tengan al menos un TaskRecord AVAILABLE para este depto
+        Criteria elemMatchCriteria = Criteria.where("status").is(TaskStatus.AVAILABLE.name());
+        if (!isAdmin && normalizedDepartmentId != null) {
+            elemMatchCriteria.and("departmentId").is(normalizedDepartmentId);
+        }
+
         Query query = new Query(
-                Criteria.where("taskRecords").elemMatch(
-                        Criteria.where("status").is(TaskStatus.AVAILABLE.name())
-                )
+                Criteria.where("taskRecords").elemMatch(elemMatchCriteria)
         );
 
         List<ProcessInstance> instances = mongoTemplate.find(query, ProcessInstance.class);
@@ -123,6 +126,8 @@ public class GetAvailableTasksUseCase {
                                     .deadline(tr.getDeadline() != null ? tr.getDeadline().toString() : null)
                                     .blockedUserIds(tr.getBlockedUserIds())
                                     .overdue(tr.getDeadline() != null && Instant.now().isAfter(tr.getDeadline()))
+                                    .actionType(tr.getActionType())
+                                    .formSchema(tr.getFormSchema())
                                     .build()
                     ));
         }

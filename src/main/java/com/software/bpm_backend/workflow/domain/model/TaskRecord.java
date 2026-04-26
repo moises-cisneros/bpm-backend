@@ -7,8 +7,10 @@ import org.springframework.data.mongodb.core.mapping.Field;
 
 import java.util.ArrayList;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
+
+import com.software.bpm_backend.policy.domain.model.ActionType;
+import com.software.bpm_backend.policy.domain.model.FormFieldSchema;
 
 /**
  * Clase embebida dentro del documento ProcessInstance.
@@ -55,4 +57,10 @@ public class TaskRecord {
     private Instant startedAt;
 
     private Instant completedAt;
+
+    /** Tipo de acción de esta tarea polimórfica. Copiada del nodo Action original. */
+    private ActionType actionType;
+
+    /** Schema del formulario. Copiado del nodo Action original. */
+    private List<FormFieldSchema> formSchema;
 }

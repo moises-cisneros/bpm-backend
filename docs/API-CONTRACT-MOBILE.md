@@ -65,7 +65,17 @@ Response 200 (ejemplo):
     "assignedAt": null,
     "deadline": "2026-04-25T17:10:00Z",
     "blockedUserIds": ["funcionario1@bpm.com"],
-    "overdue": false
+    "overdue": false,
+    "actionType": "FORM",
+    "formSchema": [
+      {
+        "fieldName": "motivo_rechazo",
+        "description": "Motivo del rechazo",
+        "fieldType": "TEXT",
+        "required": true,
+        "options": []
+      }
+    ]
   }
 ]
 ```
@@ -153,22 +163,15 @@ Response 200 (ejemplo):
 }
 ```
 
-## 4) Endpoints requeridos antes de cerrar Fase 5 completa
+## 4) Renderizado Polimórfico (UI)
 
-Estos contratos no estan implementados aun en backend y deben habilitarse para el flujo mobile de formulario dinamico:
+El cliente Flutter debe utilizar el campo `actionType` para renderizar diferentes interfaces:
+- `FORM`: Mostrar el formulario dinámico configurado en `formSchema`.
+- `UPLOAD_DOCUMENT`: Mostrar selector de archivos y permitir la carga.
+- `REGISTER_DATA`: Mostrar campos preestablecidos de registro en el backend.
+- `APPROVAL`: Renderizar botones de "Aprobar/Rechazar".
 
-1. GET /tasks/{taskId}/render
-
-- Debe devolver actionType, formSchema y metadata de render para la tarea especifica.
-
-1. Endpoint de submit dedicado (opcional de diseno)
-
-- Si se decide mantener solo PATCH /complete, documentar ese path como canonico.
-- Si se agrega POST /tasks/{taskId}/submit, debe mapear internamente a la misma logica de negocio para evitar divergencia.
-
-Nota:
-
-- OCR no forma parte de estos requerimientos previos.
+El envío de cualquier resultado usará el endpoint `PATCH /tasks/{taskId}/complete`.
 
 ## 5) Codigos de estado esperados en mobile
 

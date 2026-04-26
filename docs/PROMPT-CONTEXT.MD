@@ -1,55 +1,82 @@
-# Documento de Contexto: Fase 5.6 - Refinamiento de Tiempos, UI/UX y Sincronización Operativa
+# Documento de Contexto Técnico: Fase 5.7 - Refactorización de Persistencia de Tareas y Consumo Polimórfico
 
-Este documento establece las correcciones críticas para el cierre de la Fase 5 y el inicio de la Fase 6. El enfoque principal es la precisión en la gestión de tiempos (SLA), la integridad de la UI/UX y la resolución de la falla de visibilidad de tareas detectada en los logs.
+Este documento describe la resolución de un error crítico en el motor de flujo: la falta de vinculación entre las
+Acciones de la Política y las Tareas de la Instancia, lo que provoca la pérdida de integridad en la base de datos y
+fallos catastróficos en la aplicación móvil.
 
-## 1. Refactor de SLA: Inclusión de Minutos (Fullstack)
+## 1. Diagnóstico del Error Fatal (Persistencia e Integridad)
 
-La gestión de vencimientos debe ser exacta y coincidir con el selector de fecha global.
+Se ha detectado que al ejecutar el endpoint `POST /api/v1/policies/{id}/publish`, el sistema crea una entrada en
+`process_instances` pero falla en el mapeo de los nodos de acción:
 
-* **Backend:** Actualizar el DTO de publicación (`PolicyPublishRequest`) y el modelo de `SlaConfiguration` para incluir el campo `minutes`. La lógica de validación de la ruta crítica ahora debe considerar `(días * 1440) + (horas * 60) + minutos`.
-* **Frontend (Angular):** El modal de publicación debe incluir un tercer selector numérico para **Minutos**. Este debe restarse del "Tiempo Total Disponible" junto con los días y horas.
-* **Mobile (Flutter):** El cronómetro y el cálculo del `deadline` en la tarjeta de tarea debe ser preciso hasta el minuto, reflejando el tiempo exacto configurado desde el administrador.
+* **Problema de Mapeo:** Las tareas se están generando como registros genéricos de la política. No se están capturando
+  las propiedades específicas de cada nodo (tipo de acción, configuración del formulario, departamento asignado).
+* **Consecuencia en DB:** La colección `process_instances` carece de los `TaskRecords` vinculados a sus respectivos
+  `departmentId` y `ActionType`.
+* **Impacto en Mobile:** Al no existir una estructura de tarea válida, el cliente Flutter entra en un bucle infinito de
+  peticiones intentando parsear un objeto nulo o incompleto, derivando en un *crash* por excepción de estructura
+  esperada.
 
-## 2. Mejoras de UI/UX y Visualización (Web - Angular)
+## 2. Refactorización del Proceso de Publicación (Backend)
 
-* **Lienzo GoJS:** Al añadir o visualizar *Swimlanes*, el texto visual (label) debe mostrar el **Nombre del Departamento** recuperado del catálogo, no su ID. El ID permanece como dato oculto para el contrato con el backend, pero la UX debe ser amigable.
-* **Home Dashboard:** Se requiere una reconstrucción estética y funcional. La página de inicio debe ser un centro de mando con:
-  * Tarjetas de acceso rápido a "Políticas" y "KPIs".
-  * Monitor de Departamentos: Listado de áreas que, al expandirse, muestren los funcionarios activos y un indicador de si tienen tareas asignadas (`ASSIGNED`) o están libres.
+Es imperativo que el `WorkflowService` y el `ProcessInstanceFactory` aseguren que cada tarea activada sea una instancia
+fiel de la acción diseñada en la política:
 
-## 3. Conectividad y Variables de Entorno (Mobile - Flutter)
+* **Creación de Tareas por Acción:** Al publicar, el sistema debe iterar sobre los nodos de tipo `ACTION` definidos en
+  el JSON de la política y transformarlos en objetos `TaskRecord`.
+* **Vinculación de Departamento:** Cada tarea debe heredar el `departmentId` del *swimlane* (contenedor) al que
+  pertenece para que el filtro por funcionario sea efectivo.
+* **Persistencia de Configuración:** El campo `formSchema` o `actionConfig` debe persistirse íntegramente en la tarea.
+  Si una acción es un `FORM`, la tarea debe contener los campos definidos; si es `UPLOAD_DOCUMENT`, debe contener las
+  restricciones de archivos.
 
-**Prohibición de Hardcode:** Queda estrictamente prohibido el uso de direcciones `localhost`, `127.0.0.1` o URLs de túneles insertadas directamente en el código de servicios o repositorios.
+## 3. Consumo y Renderizado Polimórfico (Mobile - Flutter)
 
-* **Enfoque:** Todas las peticiones deben consumir `API_BASE_URL` y `WS_BASE_URL` desde el archivo `.env`.
-* **Corrección de Sintaxis:** Asegurar que `WS_BASE_URL` use el protocolo correcto (ej. `wss://link-del-tunel.loca.lt/ws`) eliminando duplicados de `https://`.
+La aplicación móvil debe dejar de consumir "tareas genéricas" para pasar a un modelo de consumo por tipo de acción. El
+`DynamicFormWidget` debe actuar como el orquestador principal:
 
-## 4. Auditoría de Flujo: Caso de las "Tareas Invisibles"
+* **Mapeo de UI según ActionType:** La lógica de visualización debe disparar el componente correcto basado en el
+  enumerado:
+    * `FORM`: Renderiza inputs dinámicos.
+    * `UPLOAD_DOCUMENT`: Activa los selectores de archivos/cámara.
+    * `REGISTER_DATA`: Muestra formularios maestros inmutables.
+    * `APPROVAL`: Presenta botones de decisión (Aprobar/Rechazar).
+    * `NOTIFICATION`: Muestra aviso de confirmación de lectura.
+* **Validación de Carga:** Se debe implementar un *guard* que verifique la existencia del esquema de la acción antes de
+  intentar el renderizado, evitando el bucle infinito y mostrando un estado de carga o error controlado.
 
-Tras analizar los logs de ejecución, se ha detectado que el flujo de asignación se rompe tras el login:
+## 4. Lógica de Avance de Flujo (Cumplimiento de Acción)
 
-1. **Hecho:** La política se publica y la instancia se crea en `process_instances` con su respectivo `departmentId`.
-2. **Hecho:** El funcionario (`comercial@bpm.com`) hace login exitoso.
-3. **Falla:** No existe constancia en los logs de que el cliente (Web/Mobile) esté disparando `GET /api/v1/tasks/available`.
-4. **Acción Requerida:** * Verificar que el servicio de tareas se ejecute inmediatamente después del apretón de manos (handshake) del socket o el éxito del login.
+La política solo avanzará al siguiente nodo si se cumplen los requisitos de la acción actual:
 
-* Validar que el `departmentId` del usuario en la colección `users` sea idéntico al `departmentId` en el `TaskRecord` de la instancia. Si hay discrepancia, el funcionario jamás verá la tarea aunque el backend responda 200 OK (enviará una lista vacía `[]`).
+1. **Captura de Datos:** El funcionario completa la acción (ej. llena el formulario o sube el PDF).
+2. **Submit de Tarea:** Se envía el payload a `POST /api/v1/tasks/{taskId}/complete`.
+3. **Evaluación de Estado:** El motor de Spring Boot valida los datos recibidos contra el `formSchema` original de la
+   tarea.
+4. **Transición:** Una vez validado, la tarea cambia a `COMPLETED` y el motor activa el siguiente nodo en el grafo de la
+   política.
 
 ---
 
-## 5. Resumen de Tareas para Agentes de IA
+## 5. Instrucciones Directas para el Desarrollo
 
-### Tarea A: Backend (Spring Boot)
->
-> "Actualiza el `SlaConfiguration` para soportar minutos. Ajusta `WorkflowService` para que al activar un nodo, el `deadline` sume días, horas y minutos. Verifica que el filtro de `getAvailableTasks` use estrictamente el `departmentId` del JWT contra el del `TaskRecord`."
+### Backend (Spring Boot)
 
-### Tarea B: Frontend (Angular)
->
-> "Corrige el modal de publicación: céntralo, añade botón 'Cancelar' y el selector de 'Minutos'. En el diseñador de GoJS, mapea el `departmentId` de los swimlanes para que el texto visual sea el nombre del departamento. Rediseña la Home con paneles de métricas y monitor de funcionarios."
+> "Refactoriza el flujo de creación de instancias en `WorkflowController`. Asegúrate de que los `TaskRecord` creados en
+> MongoDB contengan el `ActionType` y la configuración específica del nodo de la política. Valida que el `departmentId`
+> sea el correcto para que aparezca en el tablero del funcionario."
 
-### Tarea C: Mobile (Flutter)
->
-> "Elimina URLs quemadas. Configura el `DioClient` y el `StompClient` para leer exclusivamente del `.env`. Asegúrate de que tras el login se dispare automáticamente la carga de tareas disponibles y que el `TicketCard` muestre el tiempo de vencimiento incluyendo los minutos."
+### Mobile (Flutter)
+
+> "Actualiza el `TicketRepository` para manejar de forma segura los tipos de acciones polimórficas. Implementa un manejo
+> de excepciones en el `DynamicFormWidget` para evitar ciclos infinitos si la data de la acción está incompleta. El envío
+> de la tarea debe incluir el payload configurado en el modal de publicación."
+
+### Base de Datos (MongoDB)
+
+> "Verificar que cada documento en `process_instances` tenga un arreglo de `taskRecords` donde cada elemento posea su
+`departmentId`, `status`, `actionType` y `deadline`."
 
 ---
-**Nota para el equipo:** El objetivo de esta fase es que el sistema sea estéticamente profesional y técnicamente infalible en la gestión del tiempo. No se aceptarán soluciones que no respeten el sistema de diseño o que dependan de configuraciones manuales de red en el código.
+**Nota:** Esta refactorización es el puente crítico para que los funcionarios puedan realmente interactuar con las
+políticas y hacer que el flujo avance. Sin esto, el sistema es solo un visualizador estático.

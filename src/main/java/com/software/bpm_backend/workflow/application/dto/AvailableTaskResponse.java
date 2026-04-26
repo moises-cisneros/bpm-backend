@@ -5,6 +5,9 @@ import lombok.Getter;
 
 import java.util.List;
 
+import com.software.bpm_backend.policy.domain.model.ActionType;
+import com.software.bpm_backend.policy.domain.model.FormFieldSchema;
+
 /**
  * DTO de respuesta para GET /api/v1/tasks/available.
  * Proyección plana de un TaskRecord AVAILABLE para el tablero Pull del funcionario.
@@ -51,4 +54,10 @@ public class AvailableTaskResponse {
 
     /** Marca visual para clientes cuando la tarea ya está vencida. */
     private boolean overdue;
+
+    /** Tipo de acción. */
+    private ActionType actionType;
+
+    /** Schema del formulario dinámico. */
+    private List<FormFieldSchema> formSchema;
 }

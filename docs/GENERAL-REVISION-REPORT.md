@@ -337,3 +337,28 @@ Ninguna modificación requerida.
 `stomp_dart_client`, que es la duración fija entre intentos del cliente de
 alto nivel. El control de backoff real ocurre en `simple_stomp_client.dart`.
 
+---
+
+## 14. Phase 5.7 — Polimorfismo de Tareas (Motor Mobile)
+
+**Estado:** ✅ Implementado (Flutter + Backend)
+
+### Problema
+
+El cliente móvil dependía de que el backend inyectara correctamente los campos `actionType` y `formSchema` en la entidad `TaskRecord`. Al no hacerlo, los nodos `ACTION` perdían su esquema al convertirse en tareas de ejecución. Esto producía un red cycle / pantalla roja en Flutter, que intentaba renderizar variables nulas, o listas genéricas sin un esquema robusto.
+
+### Solución Implementada
+
+1. **Backend**: 
+   - `TaskRecord.java` extendido con `ActionType actionType` y `List<FormFieldSchema> formSchema`.
+   - `PolicyManagementService.java` propaga estos valores durante `createInitialProcessInstance()`.
+   - `WorkflowStateMachine.java` clona los esquemas durante re-encolamientos (`activateOrResetTask`).
+   - `GetAvailableTasksUseCase` exporta estos atributos hacia los endpoints.
+2. **Flutter (Mobile)**:
+   - `Ticket` y `AvailableTaskDto` refactorizados para admitir `actionType` y `formSchema`.
+   - `TicketRepositoryImpl` transforma el schema crudo desde el mapa JSON a `DynamicFormField` preservando los tipos seguros y enums (`FieldType.number`, `FieldType.text`, etc).
+   - `DynamicFormWidget` re-implementado como un _Orquestador Visual Polimórfico_. Con un switch sobre `actionType`, ahora es capaz de renderizar `FORM`, `UPLOAD_DOCUMENT`, `REGISTER_DATA` y `APPROVAL`.
+   - Esto blinda la App de Flutter contra inyecciones vacías y le da al motor la capacidad de delegar la UI completa de una tarea según lo diseñado por el administrador en Angular.
+
+Con esto, se cierra el flujo integral de datos de la Fase 5.7.
+

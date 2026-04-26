@@ -227,6 +227,7 @@ Reglas:
 - El backend consolida el SLA por nodo como: `(days * 1440) + (hours * 60) + minutes`.
 - Todos los nodos `ACTION` deben tener SLA > 0.
 - El backend valida que la ruta crítica no exceda la ventana `publishedAt -> expiresAt`.
+- **NUEVO (Fase 5.7)**: Al publicar, el backend itera sobre los nodos `ACTION` y extrae su `departmentId` (heredado del swimlane), `actionType` y `formSchema` para instanciar los `TaskRecord` inyectando esta metadata. Es crítico que el JSON del grafo envíe estos datos correctamente poblados.
 
 Response 200:
 

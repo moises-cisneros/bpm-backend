@@ -222,3 +222,20 @@ falta nodo START en el diagrama. policyId='...', actor='...', incomingNodes=4, i
 
 - El endpoint `POST /api/v1/policies/{id}/publish` procesa SLA numérico sin errores de parseo.
 - La validación de ruta crítica y creación de `TaskRecord` inicial se ejecutan con valores enteros consistentes.
+
+## 9) Fase 5.7 — Polimorfismo de Tareas (Bug Crítico de Instanciación)
+
+### Síntoma
+
+- Las instancias de procesos carecían de los esquemas y tipos de acciones necesarias, provocando crashes (`null exceptions`) o bucles en el cliente móvil al intentar renderizar tareas.
+
+### Causa
+
+- Los `TaskRecord` se creaban con IDs y dependencias de grafos, pero no clonaban el `actionType` ni el `formSchema` del nodo `ACTION` original definido en el diagrama.
+
+### Corrección aplicada
+
+- Se agregó `actionType` y `formSchema` al modelo de dominio `TaskRecord`.
+- `PolicyManagementService` extrae ambos datos y el `departmentId` del nodo padre y los inyecta al crear tareas iniciales.
+- `WorkflowStateMachine` realiza lo mismo al encolar/iterar tareas en ciclos de `DECISION`.
+- El DTO `AvailableTaskResponse` ahora emite estos valores hacia los clientes, permitiendo el renderizado polimórfico en el móvil.
