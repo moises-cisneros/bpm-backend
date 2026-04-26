@@ -193,12 +193,31 @@ Uso: eliminar política en estado DRAFT.
 
 ### POST /api/v1/policies/{id}/publish
 
-Uso: publicar política (DRAFT -> PUBLISHED) con validación de grafo.
+Uso: publicar política (DRAFT -> PUBLISHED) con validación de grafo + configuración SLA Fase 4.
 
 Headers requeridos:
 
 - Authorization: Bearer {token}
 - Content-Type: application/json
+
+Request body (obligatorio):
+
+```json
+{
+  "expiresAt": "2026-04-30T23:59:00Z",
+  "slaConfiguration": {
+    "action-node-1": 120,
+    "action-node-2": 90
+  }
+}
+```
+
+Reglas:
+
+- `expiresAt` siempre en UTC (ISO-8601).
+- `slaConfiguration` usa `nodeId -> minutos`.
+- Todos los nodos `ACTION` deben tener SLA > 0.
+- El backend valida que la ruta crítica no exceda la ventana `publishedAt -> expiresAt`.
 
 Response 200:
 
@@ -214,6 +233,60 @@ Errores esperados al publicar:
 
 - 400 /errors/policy-graph-invalid: grafo inválido (ej: sin START o sin END).
 - 409 /errors/policy-not-editable: la política ya fue publicada.
+
+### GET /api/v1/tasks/admin/kpi
+
+Uso: panel KPI de administración para tareas activas/no finalizadas.
+
+Response 200 (ejemplo):
+
+```json
+[
+  {
+    "instanceId": "inst-1",
+    "taskId": "task-1",
+    "nodeId": "node-1",
+    "departmentId": "dept-comercial",
+    "assigneeId": "funcionario@bpm.com",
+    "clientName": "Juan Perez",
+    "policyName": "Alta de servicio",
+    "status": "IN_PROGRESS",
+    "assignedAt": "2026-04-25T18:00:00Z",
+    "deadline": "2026-04-25T20:00:00Z",
+    "overdue": true
+  }
+]
+```
+
+### POST /api/v1/tasks/{taskId}/reassign
+
+Uso: penalizar/reasignar tarea vencida desde panel KPI.
+
+Request:
+
+```json
+{
+  "newDeadlineMinutes": 120
+}
+```
+
+Response 200:
+
+```json
+{
+  "instanceId": "inst-1",
+  "taskId": "task-1",
+  "status": "AVAILABLE",
+  "message": "Tarea reasignada por admin@bpm.com y penalización aplicada al usuario previo."
+}
+```
+
+Efectos de negocio:
+
+- Revoca asignación actual.
+- Agrega assignee previo a `blockedUserIds`.
+- Regresa tarea a `AVAILABLE`.
+- Recalcula `deadline` desde `now()` con el nuevo plazo.
 
 ## 3) Catalogo Maestro de Departamentos
 

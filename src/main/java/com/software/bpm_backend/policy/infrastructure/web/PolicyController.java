@@ -2,6 +2,7 @@ package com.software.bpm_backend.policy.infrastructure.web;
 
 import com.software.bpm_backend.policy.application.dto.CreatePolicyRequest;
 import com.software.bpm_backend.policy.application.dto.PolicyDetailResponse;
+import com.software.bpm_backend.policy.application.dto.PolicyPublishRequest;
 import com.software.bpm_backend.policy.application.dto.PolicyPublishResponse;
 import com.software.bpm_backend.policy.application.dto.PolicySummaryResponse;
 import com.software.bpm_backend.policy.application.dto.UpdatePolicyMetadataRequest;
@@ -82,8 +83,10 @@ public class PolicyController {
     }
 
     @PostMapping("/{id}/publish")
-    public ResponseEntity<PolicyPublishResponse> publishPolicy(@PathVariable String id) {
-        PolicyPublishResponse response = policyManagementService.publishPolicy(id);
+    public ResponseEntity<PolicyPublishResponse> publishPolicy(
+            @PathVariable String id,
+            @Valid @RequestBody PolicyPublishRequest request) {
+        PolicyPublishResponse response = policyManagementService.publishPolicy(id, request);
         return ResponseEntity.ok(response);
     }
 }

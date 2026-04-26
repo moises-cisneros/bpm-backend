@@ -81,7 +81,7 @@ public class WorkflowStateMachine {
         if (currentNode != null
                 && currentNode.getType() == NodeType.DECISION
                 && currentNode.getDecisionType() == DecisionType.LOOP) {
-            handleLoopDecision(currentNode, records, policy);
+            handleLoopDecision(currentNode, records, policy, instance);
         } else {
             // Flujo estándar: evaluar aristas salientes
             List<Edge> outgoingEdges = policy.getEdges().stream()
@@ -99,7 +99,7 @@ public class WorkflowStateMachine {
                 }
 
                 if (prerequisitesMet(targetNode.getPrerequisites(), records)) {
-                    activateOrResetTask(records, targetNode, instance.getPolicyId(), policy);
+                    activateOrResetTask(records, targetNode, instance, policy);
                 }
             }
         }
@@ -161,7 +161,7 @@ public class WorkflowStateMachine {
      * Emite el evento WebSocket al canal del departamento (usando departmentId).
      */
     private void activateOrResetTask(List<TaskRecord> records, Node targetNode,
-                                     String policyId, Policy policy) {
+                                     ProcessInstance instance, Policy policy) {
         // Buscar el TaskRecord activo para este nodo (el más reciente no completado)
         Optional<TaskRecord> existing = records.stream()
                 .filter(r -> r.getNodeId().equals(targetNode.getId())
@@ -175,6 +175,9 @@ public class WorkflowStateMachine {
             taskToActivate = existing.get();
             taskToActivate.setStatus(TaskStatus.AVAILABLE);
             taskToActivate.setStartedAt(Instant.now());
+            taskToActivate.setAssignedAt(null);
+            taskToActivate.setAssigneeId(null);
+            taskToActivate.setDeadline(calculateDeadline(instance, targetNode.getId(), Instant.now()));
         } else {
             // Ciclo iterativo: crear nuevo TaskRecord con nuevo UUID
             // Hereda el departmentId del Swimlane padre del nodo destino.
@@ -184,6 +187,7 @@ public class WorkflowStateMachine {
                     .departmentId(resolveDepartmentId(targetNode, policy))
                     .status(TaskStatus.AVAILABLE)
                     .startedAt(Instant.now())
+                    .deadline(calculateDeadline(instance, targetNode.getId(), Instant.now()))
                     .build();
             records.add(taskToActivate);
         }
@@ -235,7 +239,7 @@ public class WorkflowStateMachine {
      *
      * Guard de seguridad: loopCount se capa en MAX_LOOP_COUNT.
      */
-    private void handleLoopDecision(Node decisionNode, List<TaskRecord> records, Policy policy) {
+    private void handleLoopDecision(Node decisionNode, List<TaskRecord> records, Policy policy, ProcessInstance instance) {
         int loopCount = decisionNode.getLoopCount() != null
                 ? Math.min(decisionNode.getLoopCount(), MAX_LOOP_COUNT)
                 : 1;
@@ -287,7 +291,7 @@ public class WorkflowStateMachine {
             if (loopTarget != null) {
                 log.info("LOOP '{}': iteración {}/{}, re-encolando nodo '{}'.",
                         decisionNode.getId(), completedIterations + 1, loopCount, loopTarget.getId());
-                activateOrResetTask(records, loopTarget, policy.getId(), policy);
+                activateOrResetTask(records, loopTarget, instance, policy);
             }
         } else {
             // Romper ciclo: avanzar por la arista de salida
@@ -295,8 +299,17 @@ public class WorkflowStateMachine {
             if (exitTarget != null) {
                 log.info("LOOP '{}': ciclo completado ({}/{}), avanzando a nodo '{}'.",
                         decisionNode.getId(), completedIterations, loopCount, exitTarget.getId());
-                activateOrResetTask(records, exitTarget, policy.getId(), policy);
+                activateOrResetTask(records, exitTarget, instance, policy);
             }
         }
     }
+
+    private Instant calculateDeadline(ProcessInstance instance, String nodeId, Instant from) {
+        if (instance.getSlaConfiguration() == null) {
+            return from.plusSeconds(60L * 60L);
+        }
+        int minutes = instance.getSlaConfiguration().getOrDefault(nodeId, 60);
+        return from.plusSeconds(Math.max(1, minutes) * 60L);
+    }
+
 }

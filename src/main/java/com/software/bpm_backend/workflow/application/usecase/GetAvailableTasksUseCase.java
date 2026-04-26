@@ -13,6 +13,7 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -44,7 +45,7 @@ public class GetAvailableTasksUseCase {
      * @param departmentId ID del departamento (extraído del JWT, no del cliente)
      * @return lista de AvailableTaskResponse — vacía si no hay tareas disponibles
      */
-    public List<AvailableTaskResponse> execute(String departmentId) {
+    public List<AvailableTaskResponse> execute(String departmentId, String userId) {
         // Buscar instancias que tengan al menos un TaskRecord AVAILABLE para este depto
         Query query = new Query(
                 Criteria.where("taskRecords").elemMatch(
@@ -79,6 +80,7 @@ public class GetAvailableTasksUseCase {
             instance.getTaskRecords().stream()
                     .filter(tr -> tr.getStatus() == TaskStatus.AVAILABLE
                             && departmentId.equals(tr.getDepartmentId()))
+                    .filter(tr -> tr.getBlockedUserIds() == null || tr.getBlockedUserIds().stream().noneMatch(userId::equals))
                     .forEach(tr -> result.add(
                             AvailableTaskResponse.builder()
                                     .instanceId(instance.getId())
@@ -91,6 +93,10 @@ public class GetAvailableTasksUseCase {
                                     .availableAt(tr.getStartedAt() != null
                                             ? tr.getStartedAt().toString()
                                             : null)
+                                    .assignedAt(tr.getAssignedAt() != null ? tr.getAssignedAt().toString() : null)
+                                    .deadline(tr.getDeadline() != null ? tr.getDeadline().toString() : null)
+                                    .blockedUserIds(tr.getBlockedUserIds())
+                                    .overdue(tr.getDeadline() != null && Instant.now().isAfter(tr.getDeadline()))
                                     .build()
                     ));
         }

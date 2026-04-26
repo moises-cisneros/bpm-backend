@@ -250,3 +250,24 @@ Otros clientes actualizados en tiempo real
 - `designer-actions.service.ts → toUserFriendlyMessage()`: 9 categorías de errores.
 - Los UUIDs se filtran antes de mostrarse al usuario.
 - Ver tabla completa en `FRONTEND-COHERENCE-REPORT.md §7`.
+
+---
+
+## 7. Fase 4: Gestión de Tiempos y SLA (Completada)
+
+Cambios implementados:
+
+- Publicación de política con contrato temporal: `expiresAt` global + `slaConfiguration` (`nodeId -> minutos`).
+- Validación de ruta crítica al publicar: si la duración máxima del grafo supera la ventana global, se rechaza la publicación.
+- Nuevos campos de ciclo de vida:
+  - `Policy`/`ProcessInstance`: `publishedAt`, `expiresAt`, `slaConfiguration`.
+  - `TaskRecord`: `assignedAt`, `deadline`, `blockedUserIds`.
+- Reasignación/penalización administrativa: `POST /api/v1/tasks/{taskId}/reassign`.
+- Monitor KPI administrativo: `GET /api/v1/tasks/admin/kpi` con marca `overdue`.
+- Seguridad de disponibilidad: exclusión estricta de tareas donde el usuario esté en `blockedUserIds`.
+
+Estrategia de zonas horarias:
+
+- **Backend:** cálculo, validación y persistencia en UTC (`Instant`) para mantener consistencia.
+- **Web y Mobile:** conversión a hora local solo para visualización.
+- **Contrato API:** timestamps intercambiados en ISO-8601 UTC (`Z`).

@@ -16,6 +16,7 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.List;
 
 /**
  * Caso de uso: Auto-asignación atómica de una tarea (Tarea 5).
@@ -62,12 +63,14 @@ public class ClaimTaskUseCase {
                                 Criteria.where("id").is(taskId)
                                         .and("status").is(TaskStatus.AVAILABLE.name())
                                         .and("departmentId").is(departmentId)
+                                        .and("blockedUserIds").nin(List.of(assigneeId))
                         )
         );
 
         Update update = new Update()
                 .set("taskRecords.$.status", TaskStatus.IN_PROGRESS.name())
                 .set("taskRecords.$.assigneeId", assigneeId)
+                .set("taskRecords.$.assignedAt", Instant.now())
                 .set("taskRecords.$.startedAt", Instant.now());
 
         FindAndModifyOptions options = FindAndModifyOptions.options().returnNew(true);

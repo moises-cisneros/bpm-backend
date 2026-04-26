@@ -3,6 +3,8 @@ package com.software.bpm_backend.workflow.application.dto;
 import lombok.Builder;
 import lombok.Getter;
 
+import java.util.List;
+
 /**
  * DTO de respuesta para GET /api/v1/tasks/available.
  * Proyección plana de un TaskRecord AVAILABLE para el tablero Pull del funcionario.
@@ -37,4 +39,16 @@ public class AvailableTaskResponse {
 
     /** Timestamp ISO 8601 de cuándo la tarea pasó a AVAILABLE */
     private String availableAt;
+
+    /** Timestamp ISO 8601 de cuándo el usuario actual la reclamó (si aplica). */
+    private String assignedAt;
+
+    /** Timestamp ISO 8601 de deadline SLA de la tarea. */
+    private String deadline;
+
+    /** IDs de usuarios bloqueados/penalizados para esta tarea. */
+    private List<String> blockedUserIds;
+
+    /** Marca visual para clientes cuando la tarea ya está vencida. */
+    private boolean overdue;
 }

@@ -6,7 +6,9 @@ import lombok.Setter;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Colección: policies
@@ -42,4 +44,13 @@ public class Policy {
 
     /** Aristas del grafo (embedidas) */
     private List<Edge> edges;
+
+    /** Fecha de publicación en UTC. */
+    private Instant publishedAt;
+
+    /** Fecha de vencimiento global en UTC para la política. */
+    private Instant expiresAt;
+
+    /** Mapa nodeId -> duración SLA en minutos para nodos ACTION. */
+    private Map<String, Integer> slaConfiguration;
 }

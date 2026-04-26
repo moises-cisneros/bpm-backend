@@ -5,9 +5,14 @@ import com.software.bpm_backend.workflow.application.dto.AvailableTaskResponse;
 import com.software.bpm_backend.workflow.application.dto.ClaimTaskResponse;
 import com.software.bpm_backend.workflow.application.dto.CompleteTaskRequest;
 import com.software.bpm_backend.workflow.application.dto.CompleteTaskResponse;
+import com.software.bpm_backend.workflow.application.dto.AdminTaskKpiResponse;
+import com.software.bpm_backend.workflow.application.dto.ReassignTaskRequest;
+import com.software.bpm_backend.workflow.application.dto.ReassignTaskResponse;
 import com.software.bpm_backend.workflow.application.usecase.ClaimTaskUseCase;
 import com.software.bpm_backend.workflow.application.usecase.CompleteTaskUseCase;
+import com.software.bpm_backend.workflow.application.usecase.GetAdminTasksKpiUseCase;
 import com.software.bpm_backend.workflow.application.usecase.GetAvailableTasksUseCase;
+import com.software.bpm_backend.workflow.application.usecase.ReassignTaskUseCase;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -45,6 +50,8 @@ public class WorkflowController {
     private final ClaimTaskUseCase claimTaskUseCase;
     private final GetAvailableTasksUseCase getAvailableTasksUseCase;
     private final CompleteTaskUseCase completeTaskUseCase;
+    private final ReassignTaskUseCase reassignTaskUseCase;
+    private final GetAdminTasksKpiUseCase getAdminTasksKpiUseCase;
     private final JwtService jwtService;
 
     /**
@@ -59,6 +66,7 @@ public class WorkflowController {
     @GetMapping("/available")
     @PreAuthorize("hasAnyRole('FUNCIONARIO', 'ADMIN')")
     public ResponseEntity<List<AvailableTaskResponse>> getAvailableTasks(
+            @AuthenticationPrincipal UserDetails userDetails,
             @RequestHeader("Authorization") String authHeader) {
 
         String token = authHeader.substring(7);
@@ -66,7 +74,8 @@ public class WorkflowController {
         String departmentId = jwtService.extractClaim(
                 token, claims -> claims.get("departmentId", String.class));
 
-        List<AvailableTaskResponse> tasks = getAvailableTasksUseCase.execute(departmentId);
+        String userId = userDetails.getUsername();
+        List<AvailableTaskResponse> tasks = getAvailableTasksUseCase.execute(departmentId, userId);
 
         return ResponseEntity.ok(tasks);
     }
@@ -122,6 +131,25 @@ public class WorkflowController {
 
         CompleteTaskResponse response = completeTaskUseCase.execute(taskId, request.getFormData());
 
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/admin/kpi")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<AdminTaskKpiResponse>> getAdminTasksKpi() {
+        return ResponseEntity.ok(getAdminTasksKpiUseCase.execute());
+    }
+
+    @PostMapping("/{taskId}/reassign")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ReassignTaskResponse> reassignTask(
+            @PathVariable String taskId,
+            @AuthenticationPrincipal UserDetails userDetails,
+            @Valid @RequestBody ReassignTaskRequest request) {
+        ReassignTaskResponse response = reassignTaskUseCase.execute(
+                taskId,
+                userDetails.getUsername(),
+                request.getNewDeadlineMinutes());
         return ResponseEntity.ok(response);
     }
 }

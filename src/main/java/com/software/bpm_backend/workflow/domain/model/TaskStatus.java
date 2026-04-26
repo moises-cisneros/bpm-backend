@@ -4,6 +4,8 @@ public enum TaskStatus {
     PENDING,
     AVAILABLE,
     IN_PROGRESS,
+    OVERDUE,
+    BLOCKED,
     COMPLETED,
     SKIPPED
 }

@@ -5,7 +5,9 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.data.mongodb.core.mapping.Field;
 
+import java.util.ArrayList;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -36,6 +38,16 @@ public class TaskRecord {
 
     /** ID del funcionario asignado. Null si aún no fue reclamado. */
     private String assigneeId;
+
+    /** Momento en que el funcionario reclama la tarea (UTC). */
+    private Instant assignedAt;
+
+    /** Fecha límite de la tarea calculada por SLA (UTC). */
+    private Instant deadline;
+
+    /** IDs de usuarios penalizados/bloqueados para reclamar esta tarea. */
+    @Builder.Default
+    private List<String> blockedUserIds = new ArrayList<>();
 
     /** Datos del formulario completado por el funcionario */
     private Map<String, Object> formData;

@@ -8,6 +8,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Colección: process_instances
@@ -34,6 +35,15 @@ public class ProcessInstance {
     private InstanceStatus status;
 
     private Instant createdAt;
+
+    /** Fecha de publicación de la política base (UTC). */
+    private Instant publishedAt;
+
+    /** Fecha global de vencimiento de la instancia (UTC). */
+    private Instant expiresAt;
+
+    /** Mapa nodeId -> duración SLA en minutos copiado desde la política publicada. */
+    private Map<String, Integer> slaConfiguration;
 
     /** Historial completo de tareas embebidas */
     private List<TaskRecord> taskRecords;

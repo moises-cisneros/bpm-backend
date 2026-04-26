@@ -5,6 +5,7 @@ import com.software.bpm_backend.policy.application.dto.PolicyDetailResponse;
 import com.software.bpm_backend.policy.application.dto.PolicyLifecycleStatus;
 import com.software.bpm_backend.policy.application.dto.PolicyListStatusFilter;
 import com.software.bpm_backend.policy.application.dto.PolicyMetricsResponse;
+import com.software.bpm_backend.policy.application.dto.PolicyPublishRequest;
 import com.software.bpm_backend.policy.application.dto.PolicyPublishResponse;
 import com.software.bpm_backend.policy.application.dto.PolicySummaryResponse;
 import com.software.bpm_backend.policy.application.dto.UpdatePolicyMetadataRequest;
@@ -19,14 +20,23 @@ import com.software.bpm_backend.policy.domain.model.Policy;
 import com.software.bpm_backend.policy.domain.model.PolicyStatus;
 import com.software.bpm_backend.policy.infrastructure.persistence.PolicyRepository;
 import com.software.bpm_backend.workflow.domain.model.InstanceStatus;
+import com.software.bpm_backend.workflow.domain.model.ProcessInstance;
+import com.software.bpm_backend.workflow.domain.model.TaskRecord;
+import com.software.bpm_backend.workflow.domain.model.TaskStatus;
 import com.software.bpm_backend.workflow.infrastructure.persistence.ProcessInstanceRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -67,6 +77,9 @@ public class PolicyManagementService {
                 .hostAdminId(policy.getHostAdminId())
                 .nodes(policy.getNodes())
                 .edges(policy.getEdges())
+                .publishedAt(policy.getPublishedAt())
+                .expiresAt(policy.getExpiresAt())
+                .slaConfiguration(policy.getSlaConfiguration())
                 .build();
     }
 
@@ -120,7 +133,7 @@ public class PolicyManagementService {
         policyRepository.delete(policy);
     }
 
-    public PolicyPublishResponse publishPolicy(String policyId) {
+    public PolicyPublishResponse publishPolicy(String policyId, PolicyPublishRequest request) {
         Policy policy = getPolicyOrThrow(policyId);
         ensureDraft(policy);
 
@@ -129,8 +142,21 @@ public class PolicyManagementService {
             throw new PolicyGraphValidationException(policyId, errors);
         }
 
+        Instant now = Instant.now();
+        Instant expiresAt = request.getExpiresAt();
+        if (!expiresAt.isAfter(now)) {
+            throw new IllegalArgumentException("expiresAt debe ser una fecha futura en UTC.");
+        }
+
+        Map<String, Integer> slaConfiguration = normalizeSlaConfiguration(request.getSlaConfiguration(), policy);
+        validateCriticalPathDuration(policy, now, expiresAt, slaConfiguration);
+
         policy.setStatus(PolicyStatus.PUBLISHED);
+        policy.setPublishedAt(now);
+        policy.setExpiresAt(expiresAt);
+        policy.setSlaConfiguration(slaConfiguration);
         policyRepository.save(policy);
+        createInitialProcessInstance(policy, now, expiresAt, slaConfiguration);
 
         return PolicyPublishResponse.builder()
                 .id(policy.getId())
@@ -208,6 +234,158 @@ public class PolicyManagementService {
 
             node.setIsGroup(isSwimlane);
         }
+    }
+
+    private Map<String, Integer> normalizeSlaConfiguration(Map<String, Integer> rawSla, Policy policy) {
+        Map<String, Integer> normalized = new HashMap<>();
+        Map<String, Node> nodesById = new HashMap<>();
+        for (Node node : policy.getNodes()) {
+            if (node != null && node.getId() != null) {
+                nodesById.put(node.getId(), node);
+            }
+        }
+
+        for (Map.Entry<String, Integer> entry : rawSla.entrySet()) {
+            String nodeId = entry.getKey();
+            Integer minutes = entry.getValue();
+            Node node = nodesById.get(nodeId);
+            if (node == null || node.getType() != NodeType.ACTION) {
+                continue;
+            }
+            if (minutes == null || minutes <= 0) {
+                throw new IllegalArgumentException("SLA inválido para nodo '" + nodeId + "': debe ser > 0 minutos.");
+            }
+            normalized.put(nodeId, minutes);
+        }
+
+        for (Node node : policy.getNodes()) {
+            if (node != null && node.getType() == NodeType.ACTION && !normalized.containsKey(node.getId())) {
+                throw new IllegalArgumentException("Falta SLA para nodo ACTION '" + node.getId() + "'.");
+            }
+        }
+        return normalized;
+    }
+
+    private void validateCriticalPathDuration(Policy policy,
+                                              Instant publishedAt,
+                                              Instant expiresAt,
+                                              Map<String, Integer> slaConfiguration) {
+        Map<String, List<String>> adjacency = new HashMap<>();
+        for (var edge : policy.getEdges()) {
+            adjacency.computeIfAbsent(edge.getSourceNodeId(), ignored -> new ArrayList<>())
+                    .add(edge.getTargetNodeId());
+        }
+
+        String startNodeId = policy.getNodes().stream()
+                .filter(node -> node != null && node.getType() == NodeType.START)
+                .map(Node::getId)
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("La política no tiene nodo START."));
+
+        Map<String, Node> nodesById = new HashMap<>();
+        for (Node node : policy.getNodes()) {
+            if (node != null && node.getId() != null) {
+                nodesById.put(node.getId(), node);
+            }
+        }
+
+        long criticalPathMinutes = dfsLongestPathMinutes(startNodeId, adjacency, nodesById, slaConfiguration, new HashSet<>());
+        long availableMinutes = Math.max(0, (expiresAt.toEpochMilli() - publishedAt.toEpochMilli()) / 60000);
+        if (criticalPathMinutes > availableMinutes) {
+            throw new IllegalArgumentException(
+                    "La ruta crítica (" + criticalPathMinutes + " min) excede expiresAt global (" + availableMinutes + " min).");
+        }
+    }
+
+    private long dfsLongestPathMinutes(String nodeId,
+                                       Map<String, List<String>> adjacency,
+                                       Map<String, Node> nodesById,
+                                       Map<String, Integer> slaConfiguration,
+                                       Set<String> path) {
+        if (!path.add(nodeId)) {
+            return 0;
+        }
+
+        Node current = nodesById.get(nodeId);
+        long nodeCost = 0;
+        if (current != null && current.getType() == NodeType.ACTION) {
+            nodeCost = slaConfiguration.getOrDefault(nodeId, 0);
+        }
+
+        long maxChild = 0;
+        for (String target : adjacency.getOrDefault(nodeId, List.of())) {
+            maxChild = Math.max(maxChild, dfsLongestPathMinutes(target, adjacency, nodesById, slaConfiguration, path));
+        }
+
+        path.remove(nodeId);
+        return nodeCost + maxChild;
+    }
+
+    private void createInitialProcessInstance(Policy policy,
+                                              Instant publishedAt,
+                                              Instant expiresAt,
+                                              Map<String, Integer> slaConfiguration) {
+        String startNodeId = policy.getNodes().stream()
+                .filter(node -> node != null && node.getType() == NodeType.START)
+                .map(Node::getId)
+                .findFirst()
+                .orElse(null);
+        if (startNodeId == null) {
+            return;
+        }
+
+        Map<String, Node> nodesById = new HashMap<>();
+        for (Node node : policy.getNodes()) {
+            if (node != null && node.getId() != null) {
+                nodesById.put(node.getId(), node);
+            }
+        }
+
+        List<TaskRecord> initialTasks = new ArrayList<>();
+        for (var edge : policy.getEdges()) {
+            if (!startNodeId.equals(edge.getSourceNodeId())) {
+                continue;
+            }
+            Node target = nodesById.get(edge.getTargetNodeId());
+            if (target == null || target.getType() == NodeType.SWIMLANE || target.getType() == NodeType.START) {
+                continue;
+            }
+            int minutes = slaConfiguration.getOrDefault(target.getId(), 60);
+            initialTasks.add(TaskRecord.builder()
+                    .id(UUID.randomUUID().toString())
+                    .nodeId(target.getId())
+                    .departmentId(resolveDepartmentId(target, nodesById))
+                    .status(TaskStatus.AVAILABLE)
+                    .startedAt(publishedAt)
+                    .deadline(publishedAt.plusSeconds(minutes * 60L))
+                    .blockedUserIds(new ArrayList<>())
+                    .build());
+        }
+
+        if (initialTasks.isEmpty()) {
+            return;
+        }
+
+        ProcessInstance instance = ProcessInstance.builder()
+                .policyId(policy.getId())
+                .policyVersion(policy.getVersion())
+                .clientName("Instancia inicial")
+                .status(InstanceStatus.ACTIVE)
+                .createdAt(publishedAt)
+                .publishedAt(publishedAt)
+                .expiresAt(expiresAt)
+                .slaConfiguration(new HashMap<>(slaConfiguration))
+                .taskRecords(initialTasks)
+                .build();
+        processInstanceRepository.save(instance);
+    }
+
+    private String resolveDepartmentId(Node node, Map<String, Node> nodesById) {
+        if (node.getParentId() != null) {
+            Node parent = nodesById.get(node.getParentId());
+            return parent != null ? parent.getDepartmentId() : null;
+        }
+        return node.getDepartmentId();
     }
 
     private void ensureDraft(Policy policy) {

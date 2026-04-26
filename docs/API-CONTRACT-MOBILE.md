@@ -1,6 +1,6 @@
 # API-CONTRACT-MOBILE
 
-Version: 2026-04-25 (Fase 5)
+Version: 2026-04-26 (Fase 4 + Fase 5)
 Base URL: <http://localhost:8080/api/v1>
 Tipado cliente: estricto (Freezed + JsonSerializable)
 
@@ -21,8 +21,8 @@ Alcance de esta fase:
 
 1. Regla de identidad de departamento
 
-- El cliente mobile no envia departmentName en requests.
-- El backend extrae departmentName desde el JWT.
+- El cliente mobile no envia `departmentName` en requests.
+- El backend extrae `departmentId` desde el JWT.
 
 ## 2) Endpoints disponibles hoy (backend implementado)
 
@@ -40,14 +40,25 @@ Response 200 (ejemplo):
     "instanceId": "6651f2ee-6c54-4b01-90e6-d701748f1111",
     "taskId": "6651f2ee-6c54-4b01-90e6-d701748f2222",
     "nodeId": "node-15",
-    "departmentName": "Comercial",
+    "departmentId": "dept-comercial",
     "clientName": "Juan Perez",
     "policyName": "Alta de servicio",
     "status": "AVAILABLE",
-    "availableAt": "2026-04-25T15:10:00Z"
+    "availableAt": "2026-04-25T15:10:00Z",
+    "assignedAt": null,
+    "deadline": "2026-04-25T17:10:00Z",
+    "blockedUserIds": ["funcionario1@bpm.com"],
+    "overdue": false
   }
 ]
 ```
+
+Estados relevantes de tarea para mobile:
+
+- `AVAILABLE`
+- `IN_PROGRESS`
+- `OVERDUE`
+- `COMPLETED`
 
 ### POST /tasks/{taskId}/claim
 
@@ -62,7 +73,7 @@ Response 200 (ejemplo):
   "instanceId": "6651f2ee-6c54-4b01-90e6-d701748f1111",
   "taskId": "6651f2ee-6c54-4b01-90e6-d701748f2222",
   "assigneeId": "funcionario@bpm.com",
-  "departmentName": "Comercial",
+  "departmentId": "dept-comercial",
   "status": "IN_PROGRESS",
   "message": "Tarea reclamada correctamente"
 }
@@ -106,8 +117,8 @@ Response 200 (ejemplo):
 
 1. Suscripcion de tickets:
 
-- Destino: /topic/tickets/{departmentName}
-- Regla: funcionario solo puede suscribirse a su propio departmentName.
+- Destino: /topic/tickets/{departmentId}
+- Regla: funcionario solo puede suscribirse a su propio `departmentId`.
 
 1. Evento de nueva disponibilidad:
 
@@ -115,7 +126,7 @@ Response 200 (ejemplo):
 {
   "taskId": "6651f2ee-6c54-4b01-90e6-d701748f2222",
   "nodeId": "node-15",
-  "departmentName": "Comercial",
+  "departmentId": "dept-comercial",
   "availableAt": "2026-04-25T15:10:00Z"
 }
 ```
@@ -168,6 +179,8 @@ Nota:
 1. El cliente no puede enviar departmentName como fuente de verdad.
 2. Cualquier intento de inyectar schema desde mobile debe ignorarse/rechazarse.
 3. El backend debe validar estado de tarea antes de claim/complete.
+4. Si el usuario está en `blockedUserIds`, la tarea no debe mostrarse en el tablero pull.
+5. Si `status == OVERDUE` o `now() > deadline`, la UI debe bloquear claim/complete.
 
 ## 7) Modelos sugeridos para Flutter
 
