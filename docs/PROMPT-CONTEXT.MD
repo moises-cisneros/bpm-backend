@@ -1,53 +1,41 @@
-# Documento de Contexto: Gestión de Tiempos, SLAs y Ciclo de Vida de Tareas
+# Documento de Contexto y Correcciones: UI/UX, Lógica de SLA y Dashboard (Fase 5.5)
 
-Este documento define la lógica de negocio para la publicación de políticas con tiempos de expiración, la autoasignación de tareas por funcionarios y los mecanismos de control/KPI para el administrador.
+Este documento detalla las correcciones inmediatas requeridas en la Interfaz de Usuario (Angular y Flutter) y el ajuste en la lógica de cálculo de tiempos (SLA) para la publicación de políticas. No se debe alterar la arquitectura base del backend que ya fue aprobada, sino refinar la experiencia y las reglas de presentación.
 
-## 1. Extensiones al Modelo de Datos (Backend - MongoDB)
+## 1. Correcciones Críticas de UI/UX y Estilos
 
-Para soportar el control de tiempos, se deben extender las colecciones de `policies` e `instances`:
+El sistema de diseño no se está aplicando correctamente. Se deben ejecutar las siguientes correcciones:
 
-* **Policy / ProcessInstance:**
-  * `publishedAt` (DateTime): Fecha y hora exacta de la publicación.
-  * `expiresAt` (DateTime): Fecha límite global para que todo el flujo de la política se complete.
-  * `slaConfiguration`: Un mapa o lista que asocie cada `nodeId` con una `estimatedDuration` (en horas/minutos).
-* **TaskRecord (Estado de Tarea):**
-  * `assignedAt` (DateTime): Momento en que el funcionario hizo el *claim*.
-  * `deadline` (DateTime): Fecha límite calculada para esa tarea específica basada en el SLA definido al publicar.
-  * `status`: Se añaden los estados virtuales `OVERDUE` (Vencida) y `BLOCKED` (Funcionario penalizado).
-* **SystemUser:**
-  * `penalizedTaskIds` (List<String>): Lista de IDs de tareas donde el usuario ha sido bloqueado por incumplimiento.
+* **Aplicación Global de Tema:** Forzar la aplicación de las variables de CSS (Angular) y el `ThemeData` (Flutter) definidos en la arquitectura original. Los componentes deben respetar la paleta de colores y tipografía del proyecto.
+* **Posicionamiento del Modal de Publicación:** El modal de Angular (desplegado al publicar en el `policy-designer`) aparece cortado en la parte inferior central. Se debe refactorizar su CSS para que tenga un posicionamiento centrado en pantalla (`position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);`), con un `max-height` y `overflow-y: auto` si el contenido es muy largo.
+* **Controles del Modal:** Es obligatorio agregar un botón de **"Cancelar"** en el modal de publicación que cierre la vista sin emitir ninguna acción y limpie el estado temporal.
 
-## 2. Flujo de Publicación y Configuración de SLA (Web - Angular)
+## 2. Refactor de la Lógica de Tiempos (SLA) en Publicación
 
-El administrador ahora tiene una responsabilidad crítica al activar una política:
+La configuración de tiempos por acción en el modal de publicación debe ser rediseñada para ser intuitiva y matemática:
 
-* **Modal de Publicación:** Al hacer clic en "Publicar", se debe desplegar un modal que exija:
-    1. Definir la fecha/hora de vencimiento global (`expiresAt`).
-    2. Asignar duraciones a cada nodo de acción. El sistema debe validar que la suma de los tiempos de las tareas (en la ruta crítica) no exceda el tiempo total de la política.
-* **Gestor de Reasignación:** En el apartado de KPIs, el admin podrá:
-  * Visualizar tareas vencidas.
-  * **Reasignar:** Al reasignar, el admin puede extender el `expiresAt` global o "apretar" el calendario de las tareas sucesoras (nodos que aún no se han activado) para mantener la fecha original.
+* **Nombres, no IDs:** El listado de acciones a configurar debe mostrar el `label` o nombre visual del nodo, **nunca** el ID técnico crudo.
+* **Unidad de Tiempo (Días y Horas):** Se elimina el uso de "minutos" genéricos. Los selectores deben permitir configurar explícitamente "Días" y "Horas".
+* **Calculadora de Tiempo Disponible:** 1.  Al abrir el modal, el usuario define la Fecha y Hora global de vencimiento (`expiresAt`).
+  2.  El sistema calcula inmediatamente el **Tiempo Total Disponible** restando la Fecha/Hora Actual a la Fecha/Hora de Vencimiento.
+  3.  A medida que el administrador asigna Días/Horas a cada acción, este Tiempo Total Disponible debe disminuir visualmente en pantalla hasta llegar a 0.
+  4.  **Validación estricta:** El sistema no debe permitir que la suma del tiempo de las acciones supere el Tiempo Total Disponible (no se puede publicar si el contador llega a números negativos).
 
-## 3. Experiencia del Funcionario y Autoasignación (Mobile - Flutter)
+## 3. Nuevo Dashboard de Inicio (Home Page - Angular)
 
-La aplicación móvil debe reflejar la urgencia de las tareas:
+La pantalla principal del administrador debe dejar de ser un lienzo vacío y convertirse en un centro de control operativo.
 
-* **Autoasignación Manual:** El funcionario ve las tareas `AVAILABLE` de su departamento. Al hacer *claim*, el cronómetro de su `deadline` personal comienza a correr.
-* **Restricción de Bloqueo:** El `GetAvailableTasksUseCase` debe filtrar las tareas si el `userId` se encuentra en la lista de bloqueados de esa instancia específica.
-* **Visualización de Tiempo:** Cada ticket en el "Tablero Pull" debe mostrar el tiempo restante. Si la tarea vence, el ticket debe cambiar visualmente y quedar inhabilitado para el funcionario (pasando a gestión del Admin).
+* **Paneles de Navegación Rápida:** Implementar tarjetas interactivas (Widgets) que redirijan a los módulos principales:
+  * Gestión de Políticas (Diseñador).
+  * Métricas y KPIs.
+* **Monitor de Departamentos en Vivo:** * Renderizar tarjetas por cada Departamento existente en el sistema.
+  * **Interactividad:** Al hacer clic en un departamento, se debe expandir (o abrir un panel lateral/modal) mostrando la lista de funcionarios activos pertenecientes a esa área.
+  * **Estado de Tareas:** Junto al nombre de cada funcionario, se debe indicar visualmente si tienen alguna tarea activa (`ASSIGNED`) en este momento o si están inactivos/libres.
 
-## 4. Lógica de Negocio y Reglas de Estado (Spring Boot)
+## 4. Base Estable (No Modificar)
 
-* **Cálculo de Deadlines:** Cuando una tarea pasa de `PENDING` a `AVAILABLE` (porque la anterior terminó), el sistema debe calcular su `deadline` sumando la duración configurada a la hora actual.
-* **Validador de Penalización:** Si `now() > task.deadline` y la tarea no está `COMPLETED`, el sistema debe marcarla como vencida y registrar el bloqueo del funcionario asignado en esa instancia.
-* **Visibilidad Segmentada:** Se mantiene la regla estricta: los funcionarios **solo** ven tareas de su departamento que estén en estado `AVAILABLE` o que ellos mismos tengan `ASSIGNED`.
+Los agentes de IA deben construir sobre lo que ya funciona. **No se debe alterar lo siguiente:**
 
----
-
-### Simulación de Ruta Crítica y Gestión de Tiempos (SLA)
-
-Para entender cómo la modificación de la fecha de una tarea afecta al resto del flujo (especialmente en la reasignación), he preparado este simulador interactivo. Puedes ajustar la duración de las tareas y ver cómo impacta en la fecha final de la política.
-
-```json?chameleon
-{"component":"LlmGeneratedComponent","props":{"height":"600px","prompt":"Genera un simulador de línea de tiempo para una política de BPM en español. El usuario debe poder definir una fecha de inicio y una fecha de vencimiento global. Debe haber 3 tareas secuenciales (Tarea A, Tarea B, Tarea C). El usuario puede ajustar la duración (en horas) de cada tarea mediante sliders. El widget debe calcular automáticamente si la suma de las tareas excede la fecha de vencimiento global y mostrar una alerta visual (color de advertencia) si el tiempo es insuficiente. Incluye una sección de 'Reasignación' donde, si se aumenta el tiempo de la Tarea A, se vea cómo se 'empujan' o se deben 'acortar' las Tarea B y C para no mover la fecha de vencimiento final. Estilo limpio y profesional.","id":"im_60a6fc7f8b0c7721"}}
-```
+* **Modelo de Datos Backend:** Los campos `publishedAt`, `expiresAt`, `slaConfiguration` en MongoDB ya están correctos.
+* **Seguridad y Penalizaciones:** El bloqueo atómico de `claim` para usuarios en `blockedUserIds` y el endpoint `POST /tasks/{taskId}/reassign` funcionan según el contrato.
+* **Cronómetro Mobile:** La validación en Flutter que bloquea la UI si `now > deadline` o el status es `OVERDUE` debe mantenerse. Solo asegúrense de que reciba correctamente la data tras arreglar el modal de Angular.

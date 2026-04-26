@@ -271,3 +271,20 @@ Estrategia de zonas horarias:
 - **Backend:** cálculo, validación y persistencia en UTC (`Instant`) para mantener consistencia.
 - **Web y Mobile:** conversión a hora local solo para visualización.
 - **Contrato API:** timestamps intercambiados en ISO-8601 UTC (`Z`).
+
+---
+
+## 8. Fase 5.5 Completada (UX + Centro Operativo)
+
+Resumen de cierre:
+
+- Web:
+  - Modal de publicación centrado y con overflow controlado.
+  - Calculadora SLA interactiva (Días/Horas), con contador de tiempo restante y bloqueo de publicación por excedente.
+  - Dashboard inicial operativo con navegación rápida y monitor de departamentos en vivo.
+- Backend:
+  - Nuevo endpoint `GET /api/v1/dashboard/departments-status` para estado operativo por funcionario.
+  - Sin cambios disruptivos a la arquitectura base de SLA/penalizaciones ya implementada.
+- Mobile:
+  - Se mantiene integración con `ThemeData` global.
+  - Se conserva bloqueo de UI para `OVERDUE` o `deadline < now()`.

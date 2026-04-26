@@ -155,3 +155,22 @@ Estado actual: iniciable con backend existente para CU base.
 
 1. Ejecutar primero backlog de preparacion backend para Fase 5 definido en `docs/BACKEND-PREP-FOR-MOBILE.md`.
 2. Iniciar desarrollo Flutter contra endpoints implementados hoy y desacoplar capa de render para activar cuando el endpoint exista.
+
+---
+
+## 8. Validación Fase 5.5 (Dashboard Operativo)
+
+Resultado: ✅ Compatible con arquitectura base existente.
+
+Confirmaciones:
+
+- Se añadió `GET /api/v1/dashboard/departments-status` para agrupar:
+  - departamentos,
+  - funcionarios por `departmentId`,
+  - flag `assigned` por usuario.
+- El backend determina `assigned=true` al detectar tareas activas del usuario (`IN_PROGRESS` u `OVERDUE`) en instancias.
+- No se modificó la base transaccional de:
+  - publicación con SLA,
+  - generación de `TaskRecord`,
+  - penalización/reasignación con `blockedUserIds`.
+- El endpoint nuevo funciona como proyección de lectura y no altera el ciclo de vida original.

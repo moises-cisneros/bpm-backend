@@ -294,6 +294,39 @@ Efectos de negocio:
 
 Uso: poblar paleta drag and drop y selector de departamento para swimlanes.
 
+## 3.1) Dashboard Operativo (Fase 5.5)
+
+### GET /api/v1/dashboard/departments-status
+
+Uso: alimentar el Monitor de Departamentos en Vivo del Home Dashboard.
+
+Auth: Bearer JWT (ROLE_ADMIN)
+
+Response 200 (ejemplo):
+
+```json
+[
+  {
+    "departmentId": "dept-comercial",
+    "departmentName": "Comercial",
+    "colorCode": "#E67E22",
+    "users": [
+      {
+        "userId": "u-1",
+        "email": "comercial@bpm.com",
+        "fullName": "Funcionario Comercial",
+        "assigned": true
+      }
+    ]
+  }
+]
+```
+
+Notas:
+
+- `assigned=true` indica que el funcionario tiene al menos una tarea activa en estado asignado (`IN_PROGRESS` u `OVERDUE`).
+- La relación continúa normalizada por `departmentId`.
+
 ## 4) IA para comandos de diagrama
 
 ### POST /api/v1/ai/diagram/command

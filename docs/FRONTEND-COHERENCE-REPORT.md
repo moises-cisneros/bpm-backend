@@ -133,3 +133,43 @@ El diccionario cubre 9 patrones con prioridad ordenada:
 
 El pipeline STOMP post-borrado **ya estaba implementado** (ModelChangedListener → localChange → STOMP).  
 No se requirió ningún listener adicional para persistir borrados en la DB.
+
+---
+
+## 9) Refactor UX Fase 5.5 (Angular Web)
+
+Estado: RESUELTO
+
+### 9.1 Modal de publicación (CSS y comportamiento)
+
+- Modal de SLA reposicionado al centro con:
+  - `position: fixed`
+  - `top/left: 50%`
+  - `transform: translate(-50%, -50%)`
+  - `max-height` y `overflow-y: auto`
+- Se agregó botón **Cancelar** que:
+  - cierra modal,
+  - limpia `expiresAt`,
+  - limpia configuración temporal de SLA.
+- Se reforzó uso de variables CSS del tema (`--surface*`, `--on-surface*`, `--outline-variant`).
+
+### 9.2 Calculadora matemática de SLA
+
+- En el modal se muestran labels visuales de nodos `ACTION` (no IDs técnicos visibles al usuario).
+- Entradas SLA migradas de minutos crudos a selectores de **Días** y **Horas**.
+- Contadores reactivos implementados:
+  - Tiempo Total Disponible = `expiresAt - now()`
+  - Tiempo Asignado = suma SLA acciones
+  - Tiempo Restante = disponible - asignado
+- Publicación bloqueada cuando `Tiempo Restante < 0`.
+- Antes de enviar, el frontend convierte Días/Horas a minutos (`slaConfiguration`) para respetar contrato backend.
+
+### 9.3 Home Dashboard operativo
+
+- Vista inicial reemplazada por:
+  - tarjetas de acceso rápido (`Políticas`, `KPIs`),
+  - monitor en vivo por departamento.
+- Tarjetas de departamento expandibles:
+  - listan funcionarios por área,
+  - muestran badge `ASSIGNED`/`LIBRE` por usuario.
+- Fuente de datos: endpoint `GET /api/v1/dashboard/departments-status`.
