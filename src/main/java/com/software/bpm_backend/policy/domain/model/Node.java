@@ -108,6 +108,14 @@ public class Node {
     private Prerequisites prerequisites;
 
     /**
+     * Nivel de permiso documental para el funcionario asignado a este nodo (BE-31).
+     * Controla qué operaciones puede realizar sobre los documentos del trámite.
+     * Por defecto NONE (sin acceso) si no se especifica.
+     */
+    @Builder.Default
+    private DocumentPermission documentPermission = DocumentPermission.NONE;
+
+    /**
      * Mapa de propiedades visuales/dinámicas adicionales de GoJS.
      * Captura cualquier campo JSON desconocido enviado por el frontend
      * sin ignorarlo (comportamiento por defecto de Jackson).

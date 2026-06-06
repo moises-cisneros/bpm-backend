@@ -31,6 +31,7 @@ import java.util.Map;
  *     - comercial@bpm.com    / func123      → ROLE_FUNCIONARIO (Comercial)
  *     - tecnico@bpm.com      / func123      → ROLE_FUNCIONARIO (Técnico)
  *     - administracion@bpm.com / func123    → ROLE_FUNCIONARIO (Administración)
+ *     - cliente@bpm.com      / cliente123   → ROLE_CLIENTE
  *
  * AGENTS.md §2.1: inyección por constructor con @RequiredArgsConstructor.
  */
@@ -120,6 +121,10 @@ public class DatabaseSeeder implements ApplicationRunner {
                 UserRole.ROLE_FUNCIONARIO, deptIdByName.get("Técnico"));
         insertUser("administracion@bpm.com", "func123", "Funcionario Administración",
                 UserRole.ROLE_FUNCIONARIO, deptIdByName.get("Administración"));
+
+        // Cliente
+        insertUser("cliente@bpm.com", "cliente123", "Cliente de Prueba",
+                UserRole.ROLE_CLIENTE, null);
     }
 
     private void insertUser(String email, String rawPassword, String fullName,

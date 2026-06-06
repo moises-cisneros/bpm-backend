@@ -1,8 +1,8 @@
 package com.software.bpm_backend.workflow.infrastructure.web;
 
+import com.software.bpm_backend.auth.application.usecase.AuthServiceExtended;
 import com.software.bpm_backend.shared.security.JwtService;
 import com.software.bpm_backend.workflow.domain.model.SystemUser;
-import com.software.bpm_backend.workflow.domain.model.UserRole;
 import com.software.bpm_backend.workflow.infrastructure.persistence.UserRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -36,6 +36,7 @@ public class AuthController {
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final UserRepository userRepository;
+    private final AuthServiceExtended authServiceExtended;
 
     /**
      * POST /api/v1/auth/login
@@ -62,13 +63,39 @@ public class AuthController {
         }
 
         String token = jwtService.generateToken(email, extraClaims);
+        
+        // BE-44: Generar y retornar refresh token
+        String refreshToken = authServiceExtended.createRefreshToken(email);
 
         return ResponseEntity.ok(Map.of(
                 "token", token,
+                "refreshToken", refreshToken,
                 "email", email,
                 "role", user.getRole().name(),
                 "fullName", user.getFullName()
         ));
+    }
+
+    /**
+     * POST /api/v1/auth/refresh (BE-45)
+     * Renueva el accessToken utilizando un refreshToken válido.
+     */
+    @PostMapping("/refresh")
+    public ResponseEntity<Map<String, Object>> refresh(
+            @Valid @RequestBody RefreshRequest request) {
+        Map<String, Object> response = authServiceExtended.refreshToken(request.getRefreshToken());
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * POST /api/v1/auth/logout (BE-46)
+     * Invalida el refresh token provisto.
+     */
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            @Valid @RequestBody RefreshRequest request) {
+        authServiceExtended.logout(request.getRefreshToken());
+        return ResponseEntity.noContent().build();
     }
 
     // -------------------------------------------------------------------------
@@ -83,5 +110,11 @@ public class AuthController {
 
         @NotBlank
         private String password;
+    }
+
+    @Data
+    public static class RefreshRequest {
+        @NotBlank
+        private String refreshToken;
     }
 }

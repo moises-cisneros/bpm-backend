@@ -6,7 +6,10 @@ import com.software.bpm_backend.policy.application.dto.PolicyPublishRequest;
 import com.software.bpm_backend.policy.application.dto.PolicyPublishResponse;
 import com.software.bpm_backend.policy.application.dto.PolicySummaryResponse;
 import com.software.bpm_backend.policy.application.dto.UpdatePolicyMetadataRequest;
+import com.software.bpm_backend.policy.application.usecase.NodeFormSchemaService;
 import com.software.bpm_backend.policy.application.usecase.PolicyManagementService;
+import com.software.bpm_backend.policy.domain.model.FormFieldSchema;
+import com.software.bpm_backend.policy.domain.model.Policy;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -15,6 +18,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -31,6 +35,7 @@ import java.util.List;
 public class PolicyController {
 
     private final PolicyManagementService policyManagementService;
+    private final NodeFormSchemaService nodeFormSchemaService;
 
     @GetMapping
     public ResponseEntity<List<PolicySummaryResponse>> listPolicies(
@@ -88,5 +93,18 @@ public class PolicyController {
             @Valid @RequestBody PolicyPublishRequest request) {
         PolicyPublishResponse response = policyManagementService.publishPolicy(id, request);
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Actualiza el formSchema de un nodo ACTION en una política DRAFT (BE-16/17).
+     * PATCH /api/v1/policies/{id}/nodes/{nodeId}/form
+     */
+    @PatchMapping("/{id}/nodes/{nodeId}/form")
+    public ResponseEntity<Policy> updateNodeFormSchema(
+            @PathVariable String id,
+            @PathVariable String nodeId,
+            @RequestBody List<FormFieldSchema> formSchema) {
+        Policy updated = nodeFormSchemaService.updateNodeFormSchema(id, nodeId, formSchema);
+        return ResponseEntity.ok(updated);
     }
 }
