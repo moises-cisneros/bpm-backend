@@ -1,0 +1,343 @@
+features:
+  # ============================================================
+  # ÉPICA 1: Diseño Visual de Políticas de Negocio
+  # ============================================================
+  - id: ff_policy_diagram_editor
+    name: "Editor de Diagrama de Actividades en Calles"
+    epic: "Épica 1"
+    flag: "ff_policy_diagram_editor"
+    user_stories:
+      - id: CU-01
+        title: "Crear/Editar Política de Negocio"
+        actor: Administrador
+    tasks:
+      - id: BE-01
+        description: "Modelo de datos Policy con nodos y aristas embebidos en MongoDB"
+        status: DONE
+        owner: backend-team
+      - id: BE-02
+        description: "API REST CRUD para Policy (POST, GET, PUT, DELETE /api/policies)"
+        status: DONE
+        owner: backend-team
+      - id: BE-03
+        description: "Validación: máx 150 nodos por política; bloqueo de edición en estado PUBLISHED"
+        status: DONE
+        owner: backend-team
+      - id: BE-04
+        description: "Endpoint de publicación de política DRAFT → PUBLISHED (solo hostAdminId)"
+        status: DONE
+        owner: backend-team
+      - id: BE-05
+        description: "Configurar Feature Flag ff_policy_diagram_editor con Harness SDK"
+        status: DONE
+        owner: infra-team
+
+  - id: ff_collaborative_diagram_editing
+    name: "Colaboración en Tiempo Real en el Diagrama"
+    epic: "Épica 1"
+    flag: "ff_collaborative_diagram_editing"
+    user_stories:
+      - id: CU-02
+        title: "Diseño Colaborativo de Política"
+        actor: Administrador
+    tasks:
+      - id: BE-06
+        description: "Configurar WebSocketConfig: endpoint /ws con STOMP over SockJS"
+        status: DONE
+        owner: backend-team
+      - id: BE-07
+        description: "DiagramEventHandler: recibir eventos /app/diagram/{policyId}, persistir y broadcast"
+        status: DONE
+        owner: backend-team
+      - id: BE-08
+        description: "Manejar conflictos last-write-wins con timestamp en eventos"
+        status: DONE
+        owner: backend-team
+      - id: BE-09
+        description: "Configurar message broker externo (Redis pub/sub) para multi-instancia"
+        status: DONE
+        owner: infra-team
+
+  - id: ff_ai_voice_diagram_builder
+    name: "Diseño de Diagrama por Voz e IA"
+    epic: "Épica 1"
+    flag: "ff_ai_voice_diagram_builder"
+    user_stories:
+      - id: CU-03
+        title: "Interacción con IA para Diseño de Política"
+        actor: Administrador
+    tasks:
+      - id: BE-10
+        description: "Implementar MCP Tool: apply_diagram_operation (add_node, connect_nodes, set_condition)"
+        status: DONE
+        owner: backend-team
+      - id: BE-11
+        description: "Implementar MCP Tool: get_form_schema (retorna schema de campos de un nodo)"
+        status: DONE
+        owner: backend-team
+      - id: BE-12
+        description: "Seguridad de MCPs: validar X-MCP-Api-Key en McpController"
+        status: DONE
+        owner: backend-team
+
+  # ============================================================
+  # ÉPICA 2: Gestión de Departamentos, Actividades y Políticas
+  # ============================================================
+  - id: ff_dept_management
+    name: "Administración de Departamentos y Funcionarios"
+    epic: "Épica 2"
+    flag: "ff_dept_management"
+    user_stories:
+      - id: CU-04
+        title: "Configuración Organizacional"
+        actor: Administrador
+    tasks:
+      - id: BE-13
+        description: "CRUD de Department: POST/GET/PUT/DELETE /api/departments"
+        status: DONE
+        owner: backend-team
+      - id: BE-14
+        description: "Asignación de usuarios a departamentos (PATCH /api/users/{id}/departments)"
+        status: DONE
+        owner: backend-team
+      - id: BE-15
+        description: "Validación: bloquear DELETE de department si está referenciado en política PUBLISHED"
+        status: DONE
+        owner: backend-team
+
+  - id: ff_node_form_builder
+    name: "Definición de Formularios por Nodo"
+    epic: "Épica 2"
+    flag: "ff_node_form_builder"
+    user_stories:
+      - id: CU-05
+        title: "Construcción de Formulario por Punto de Atención"
+        actor: Administrador
+    tasks:
+      - id: BE-16
+        description: "API de actualización de formSchema por nodo (PATCH /api/policies/{id}/nodes/{nodeId}/form)"
+        status: DONE
+        owner: backend-team
+      - id: BE-17
+        description: "Validación de tipos de campo: TEXT, NUMBER, DATE, BOOLEAN, SELECT, IMAGE, SIGNATURE"
+        status: DONE
+        owner: backend-team
+      - id: BE-18
+        description: "MCP Tool: get_form_schema → retornar schema JSON del formulario de un nodo"
+        status: DONE
+        owner: backend-team
+
+  # ============================================================
+  # ÉPICA 3: Ejecución de Trámites
+  # ============================================================
+  - id: ff_manual_tramite_assignment
+    name: "Inicio y Asignación Manual de Trámite"
+    epic: "Épica 3"
+    flag: "ff_manual_tramite_assignment"
+    user_stories:
+      - id: CU-06
+        title: "Iniciar Trámite"
+        actor: Funcionario
+    tasks:
+      - id: BE-19
+        description: "WorkflowEngine: método initProcess(policyId, clientData, startedBy)"
+        status: DONE
+        owner: backend-team
+      - id: BE-20
+        description: "TramiteService: POST /api/processes - crear instancia y activar nodo inicial"
+        status: DONE
+        owner: backend-team
+      - id: BE-21
+        description: "Validación: política debe estar en estado PUBLISHED para iniciar trámite"
+        status: DONE
+        owner: backend-team
+
+  - id: ff_funcionario_dashboard
+    name: "Panel del Funcionario"
+    epic: "Épica 3"
+    flag: "ff_funcionario_dashboard"
+    user_stories:
+      - id: CU-07
+        title: "Atender Actividad Asignada"
+        actor: Funcionario
+    tasks:
+      - id: BE-22
+        description: "GET /api/tasks?userId={id}&status={status} con índice en taskRecords.assigneeId"
+        status: DONE
+        owner: backend-team
+      - id: BE-23
+        description: "POST /api/tasks/{id}/complete - completar tarea, avanzar workflow, notificar"
+        status: DONE
+        owner: backend-team
+      - id: BE-24
+        description: "NotificationService: push STOMP a /topic/tasks/{userId} al asignar nueva tarea"
+        status: DONE
+        owner: backend-team
+
+  - id: ff_client_tramite_tracking
+    name: "Seguimiento de Trámite para el Cliente"
+    epic: "Épica 3"
+    flag: "ff_client_tramite_tracking"
+    user_stories:
+      - id: CU-08
+        title: "Consulta de Estado de Trámite"
+        actor: Cliente
+    tasks:
+      - id: BE-25
+        description: "GET /api/processes/{id}/status - estado del trámite con historial de nodos"
+        status: DONE
+        owner: backend-team
+      - id: BE-26
+        description: "Validación: el cliente solo puede consultar sus propios trámites (sub del JWT)"
+        status: DONE
+        owner: backend-team
+
+  # ============================================================
+  # ÉPICA 4: Gestión Documental
+  # ============================================================
+  - id: ff_document_repository_s3
+    name: "Repositorio de Documentos por Trámite (S3)"
+    epic: "Épica 4"
+    flag: "ff_document_repository_s3"
+    user_stories:
+      - id: CU-09
+        title: "Gestión Documental del Trámite"
+        actor: Funcionario
+    tasks:
+      - id: BE-27
+        description: "S3Config: configurar AmazonS3Client con credenciales de environment"
+        status: DONE
+        owner: infra-team
+      - id: BE-28
+        description: "DocumentService: upload multipart a S3 con estructura de key: tramites/{pid}/{uuid}/{filename}"
+        status: DONE
+        owner: backend-team
+      - id: BE-29
+        description: "DocumentService: generatePresignedUrl(s3Key, 15min TTL)"
+        status: DONE
+        owner: backend-team
+      - id: BE-30
+        description: "Endpoint GET /api/documents/{id}/download → retorna signedUrl"
+        status: DONE
+        owner: backend-team
+
+  - id: ff_document_permissions_per_node
+    name: "Control de Permisos Documentales por Nodo"
+    epic: "Épica 4"
+    flag: "ff_document_permissions_per_node"
+    tasks:
+      - id: BE-31
+        description: "Modelo: campo documentPermission en PolicyNode (NONE, VIEW_ONLY, VIEW_EDIT, FULL_ACCESS)"
+        status: DONE
+        owner: backend-team
+      - id: BE-32
+        description: "Middleware: verificar permiso documental del nodo activo del usuario antes de operación"
+        status: DONE
+        owner: backend-team
+
+  - id: ff_document_audit_log
+    name: "Auditoría de Accesos Documentales"
+    epic: "Épica 4"
+    flag: "ff_document_audit_log"
+    tasks:
+      - id: BE-33
+        description: "Colección document_audit_logs con índices en documentId y timestamp"
+        status: DONE
+        owner: backend-team
+      - id: BE-34
+        description: "AuditLogService: método log() llamado en cada operación documental"
+        status: DONE
+        owner: backend-team
+      - id: BE-35
+        description: "Rol MongoDB restringido: no DELETE ni UPDATE sobre document_audit_logs"
+        status: DONE
+        owner: infra-team
+      - id: BE-36
+        description: "GET /api/audit-logs?documentId=&userId=&action=&from=&to= (solo ADMINISTRADOR)"
+        status: DONE
+        owner: backend-team
+
+  # ============================================================
+  # ÉPICA 7: Reportes por Lenguaje Natural
+  # ============================================================
+  - id: ff_ai_natural_language_reports
+    name: "Reportes por Lenguaje Natural"
+    epic: "Épica 7"
+    flag: "ff_ai_natural_language_reports"
+    tasks:
+      - id: BE-37
+        description: "MCP Tool: execute_mongo_query - validar que el pipeline sea solo de lectura"
+        status: DONE
+        owner: backend-team
+      - id: BE-38
+        description: "MCP Tool: get_policies_catalog - listar políticas para contexto del LLM"
+        status: DONE
+        owner: backend-team
+      - id: BE-39
+        description: "POST /api/reports/execute - recibe query generada por IA y retorna datos"
+        status: DONE
+        owner: backend-team
+
+  # ============================================================
+  # ÉPICA 8: Analytics y ML
+  # ============================================================
+  - id: ff_analytics_dashboard
+    name: "Dashboard de KPIs y Cuellos de Botella"
+    epic: "Épica 8"
+    flag: "ff_analytics_dashboard"
+    tasks:
+      - id: BE-40
+        description: "GET /api/analytics/kpis?policyId=&from=&to= - aggregation MongoDB para métricas"
+        status: DONE
+        owner: backend-team
+      - id: BE-41
+        description: "Scheduled job: actualización periódica de KPIs en colección de caché"
+        status: DONE
+        owner: backend-team
+
+  - id: ff_ml_predictive_engine
+    name: "Motor Predictivo Inteligente"
+    epic: "Épica 8"
+    flag: "ff_ml_predictive_engine"
+    tasks:
+      - id: BE-42
+        description: "GET /api/predictions/{processId} - consultar ml_predictions (caché de ML)"
+        status: DONE
+        owner: backend-team
+      - id: BE-43
+        description: "POST endpoint interno para que ml-service escriba predicciones en MongoDB"
+        status: DONE
+        owner: backend-team
+
+  # ============================================================
+  # ÉPICA 9: Autenticación y Seguridad
+  # ============================================================
+  - id: ff_auth_jwt
+    name: "Autenticación JWT y Control de Roles"
+    epic: "Épica 9"
+    flag: "ff_auth_jwt"
+    tasks:
+      - id: BE-44
+        description: "POST /api/auth/login - validar credenciales, emitir accessToken + refreshToken"
+        status: DONE
+        owner: backend-team
+      - id: BE-45
+        description: "POST /api/auth/refresh - renovar accessToken con refreshToken válido"
+        status: DONE
+        owner: backend-team
+      - id: BE-46
+        description: "POST /api/auth/logout - invalidar refreshToken en MongoDB"
+        status: DONE
+        owner: backend-team
+      - id: BE-47
+        description: "JwtAuthFilter: validar JWT en cada request, cargar roles en SecurityContext"
+        status: DONE
+        owner: backend-team
+      - id: BE-48
+        description: "Anotación @RequiresRole para proteger endpoints por rol"
+        status: DONE
+        owner: backend-team
+      - id: BE-49
+        description: "Agregar ROLE_CLIENTE y seeding en DatabaseSeeder para cliente de pruebas"
+        status: DONE
+        owner: backend-team
