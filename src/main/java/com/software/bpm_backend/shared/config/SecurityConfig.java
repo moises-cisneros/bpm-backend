@@ -72,11 +72,13 @@ public class SecurityConfig {
                 // Endpoints de administrador
                 .requestMatchers("/api/v1/kpi/**").hasRole("ADMIN")
                 .requestMatchers("/api/v1/departments/**").hasRole("ADMIN")
+                .requestMatchers("/api/v1/users/**").hasRole("ADMIN")
                 // Proxy hacia microservicio IA — solo administradores pueden generar comandos
                 .requestMatchers("/api/v1/ai/**").hasRole("ADMIN")
                 // Endpoints de funcionario y admin (admin también puede ver process-instances)
                 .requestMatchers("/api/v1/process-instances/**").hasAnyRole("ADMIN", "FUNCIONARIO")
                 .requestMatchers("/api/v1/tasks/**").hasAnyRole("ADMIN", "FUNCIONARIO")
+                .requestMatchers("/api/v1/dashboard/**").hasAnyRole("ADMIN", "FUNCIONARIO")
                 // Cualquier otra ruta requiere autenticación
                 .anyRequest().authenticated()
             )

@@ -341,5 +341,40 @@ features:
         description: "Agregar ROLE_CLIENTE y seeding en DatabaseSeeder para cliente de pruebas"
         status: TODO
         owner: backend-team
--   [ x ]   Q A   e n   b a c k e n d   y   c o r r e c c i ó n   d e   e n t i d a d e s  
+-   [ x ]   Q A   e n   b a c k e n d   y   c o r r e c c i ï¿½ n   d e   e n t i d a d e s  
  
+  - id: ff_collaborative_document_editing
+    name: "EdiciA3n Colaborativa de Documentos en Tiempo Real"
+    epic: "A%pica 4"
+    flag: "ff_collaborative_document_editing"
+    tasks:
+      - id: BE-50
+        description: "EvaluaciA3n e integraciA3n de servicio externo de ediciA3n"
+        status: TODO
+        owner: backend-team
+
+  # ============================================================
+  # A%PICA 5: IA para Llenado de Formularios por Voz
+  # ============================================================
+  - id: ff_ai_voice_form_fill
+    name: "Llenado AutomAtico de Formulario por Voz con NLP"
+    epic: "A%pica 5"
+    flag: "ff_ai_voice_form_fill"
+    tasks:
+      - id: BE-51
+        description: "Microservicio Python: Pipeline STT -> NLP/LLM"
+        status: TODO
+        owner: ai-team
+
+  # ============================================================
+  # A%PICA 6: IA para AsignaciA3n AutomAtica de PolA-tica
+  # ============================================================
+  - id: ff_ai_auto_policy_assignment
+    name: "AutodetecciA3n de PolA-tica de Negocio"
+    epic: "A%pica 6"
+    flag: "ff_ai_auto_policy_assignment"
+    tasks:
+      - id: BE-52
+        description: "Backend IA: STT -> clasificaciA3n de intenciA3n con LLM"
+        status: TODO
+        owner: ai-team
