@@ -7,6 +7,8 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
 
+import java.util.List;
+
 /**
  * Colección: users
  * Almacena los usuarios del sistema (admins y funcionarios).
@@ -29,13 +31,13 @@ public class SystemUser {
 
     private String fullName;
 
-    private UserRole role;
+    private List<UserRole> roles;
 
     /**
-     * ID del departamento al que pertenece el funcionario (ObjectId de MongoDB).
-     * Null para admins (acceso global).
+     * IDs de los departamentos a los que pertenece el funcionario (ObjectIds de MongoDB).
+     * Vacío para admins (acceso global).
      * Reemplaza a departmentName para garantizar integridad referencial por ID.
      */
-    @Field("departmentId")
-    private String departmentId;
+    @Field("departmentIds")
+    private List<String> departmentIds;
 }

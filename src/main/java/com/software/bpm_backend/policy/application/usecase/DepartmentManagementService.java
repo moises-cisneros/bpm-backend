@@ -127,7 +127,12 @@ public class DepartmentManagementService {
         // Verificar que el departamento existe
         getById(departmentId);
 
-        user.setDepartmentId(departmentId);
+        if (user.getDepartmentIds() == null) {
+            user.setDepartmentIds(new java.util.ArrayList<>());
+        }
+        if (!user.getDepartmentIds().contains(departmentId)) {
+            user.getDepartmentIds().add(departmentId);
+        }
         SystemUser saved = userRepository.save(user);
         log.info("[DEPT ASSIGN] Usuario '{}' asignado a departamento '{}'.", userId, departmentId);
         return saved;

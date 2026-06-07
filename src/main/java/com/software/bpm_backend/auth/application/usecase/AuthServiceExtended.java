@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -68,10 +69,11 @@ public class AuthServiceExtended {
                 
         // Generar nuevo JWT
         Map<String, Object> extraClaims = new HashMap<>();
-        extraClaims.put("role", user.getRole().name());
+        List<String> roleNames = user.getRoles().stream().map(Enum::name).toList();
+        extraClaims.put("roles", roleNames);
         extraClaims.put("fullName", user.getFullName());
-        if (user.getDepartmentId() != null) {
-            extraClaims.put("departmentId", user.getDepartmentId());
+        if (user.getDepartmentIds() != null && !user.getDepartmentIds().isEmpty()) {
+            extraClaims.put("departmentIds", user.getDepartmentIds());
         }
         
         String newAccessToken = jwtService.generateToken(user.getEmail(), extraClaims);
@@ -79,7 +81,7 @@ public class AuthServiceExtended {
         return Map.of(
                 "token", newAccessToken,
                 "email", user.getEmail(),
-                "role", user.getRole().name(),
+                "roles", roleNames,
                 "fullName", user.getFullName()
         );
     }

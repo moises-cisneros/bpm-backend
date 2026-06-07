@@ -15,14 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PolicyGraphValidatorServiceTest {
 
-    private final PolicyGraphValidatorService validatorService = new PolicyGraphValidatorService();
+    private final PolicyGraphValidatorService validatorService = new PolicyGraphValidatorService(new FormSchemaEnforcer());
 
     @Test
     void shouldDetectNodeOutsideSwimlaneAndInvalidActionOutDegree() {
         Node swimlane = Node.builder()
                 .id("sw1")
                 .type(NodeType.SWIMLANE)
-                .departmentName("Comercial")
+                .departmentId("ObjectId-Comercial")
                 .build();
 
         Node start = Node.builder()
@@ -34,12 +34,16 @@ class PolicyGraphValidatorServiceTest {
         Node action = Node.builder()
                 .id("n-action")
                 .type(NodeType.ACTION)
+                .actionType(com.software.bpm_backend.policy.domain.model.ActionType.FORM)
+                .formSchema(List.of(com.software.bpm_backend.policy.domain.model.FormFieldSchema.builder().fieldName("f1").build()))
                 .parentId("sw1")
                 .build();
 
         Node orphan = Node.builder()
                 .id("n-orphan")
                 .type(NodeType.ACTION)
+                .actionType(com.software.bpm_backend.policy.domain.model.ActionType.FORM)
+                .formSchema(List.of(com.software.bpm_backend.policy.domain.model.FormFieldSchema.builder().fieldName("f1").build()))
                 .build();
 
         Node endA = Node.builder()
@@ -88,7 +92,7 @@ class PolicyGraphValidatorServiceTest {
         Node swimlane = Node.builder()
                 .id("sw1")
                 .type(NodeType.SWIMLANE)
-                .departmentName("Operaciones")
+                .departmentId("ObjectId-Operaciones")
                 .build();
 
         Node start = Node.builder()
@@ -107,12 +111,16 @@ class PolicyGraphValidatorServiceTest {
         Node actionTrue = Node.builder()
                 .id("n-action-true")
                 .type(NodeType.ACTION)
+                .actionType(com.software.bpm_backend.policy.domain.model.ActionType.FORM)
+                .formSchema(List.of(com.software.bpm_backend.policy.domain.model.FormFieldSchema.builder().fieldName("f1").build()))
                 .parentId("sw1")
                 .build();
 
         Node actionFalse = Node.builder()
                 .id("n-action-false")
                 .type(NodeType.ACTION)
+                .actionType(com.software.bpm_backend.policy.domain.model.ActionType.FORM)
+                .formSchema(List.of(com.software.bpm_backend.policy.domain.model.FormFieldSchema.builder().fieldName("f1").build()))
                 .parentId("sw1")
                 .build();
 
@@ -155,7 +163,7 @@ class PolicyGraphValidatorServiceTest {
         Node swimlane = Node.builder()
                 .id("sw1")
                 .type(NodeType.SWIMLANE)
-                .departmentName("Operaciones")
+                .departmentId("ObjectId-Operaciones")
                 .build();
 
         Node start = Node.builder()
@@ -174,12 +182,16 @@ class PolicyGraphValidatorServiceTest {
         Node actionA = Node.builder()
                 .id("n-action-a")
                 .type(NodeType.ACTION)
+                .actionType(com.software.bpm_backend.policy.domain.model.ActionType.FORM)
+                .formSchema(List.of(com.software.bpm_backend.policy.domain.model.FormFieldSchema.builder().fieldName("f1").build()))
                 .parentId("sw1")
                 .build();
 
         Node actionB = Node.builder()
                 .id("n-action-b")
                 .type(NodeType.ACTION)
+                .actionType(com.software.bpm_backend.policy.domain.model.ActionType.FORM)
+                .formSchema(List.of(com.software.bpm_backend.policy.domain.model.FormFieldSchema.builder().fieldName("f1").build()))
                 .parentId("sw1")
                 .build();
 

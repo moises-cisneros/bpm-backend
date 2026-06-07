@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -56,10 +57,11 @@ public class AuthController {
 
         // Claims extra embebidos en el JWT para que el filter los pueda leer
         Map<String, Object> extraClaims = new HashMap<>();
-        extraClaims.put("role", user.getRole().name());
+        List<String> roleNames = user.getRoles().stream().map(Enum::name).toList();
+        extraClaims.put("roles", roleNames);
         extraClaims.put("fullName", user.getFullName());
-        if (user.getDepartmentId() != null) {
-            extraClaims.put("departmentId", user.getDepartmentId());
+        if (user.getDepartmentIds() != null && !user.getDepartmentIds().isEmpty()) {
+            extraClaims.put("departmentIds", user.getDepartmentIds());
         }
 
         String token = jwtService.generateToken(email, extraClaims);
@@ -71,7 +73,7 @@ public class AuthController {
                 "token", token,
                 "refreshToken", refreshToken,
                 "email", email,
-                "role", user.getRole().name(),
+                "roles", roleNames,
                 "fullName", user.getFullName()
         ));
     }
