@@ -47,15 +47,18 @@ public class DatabaseSeeder implements ApplicationRunner {
         private final DepartmentRepository departmentRepository;
         private final UserRepository userRepository;
         private final PasswordEncoder passwordEncoder;
+        private final com.software.bpm_backend.policy.infrastructure.persistence.PolicyRepository policyRepository;
 
         @Override
         public void run(ApplicationArguments args) {
                 log.info("[Seeder] Iniciando limpieza de BD...");
                 userRepository.deleteAll();
                 departmentRepository.deleteAll();
+                policyRepository.deleteAll();
 
                 Map<String, String> deptIdByName = seedDepartments();
                 seedUsers(deptIdByName);
+                seedPolicies(deptIdByName);
         }
 
         /**
@@ -160,5 +163,52 @@ public class DatabaseSeeder implements ApplicationRunner {
                 } else {
                         log.debug("[Seeder] Usuario '{}' ya existe, omitiendo.", email);
                 }
+        }
+
+        private void seedPolicies(Map<String, String> deptIdByName) {
+                com.software.bpm_backend.policy.domain.model.Policy policy = com.software.bpm_backend.policy.domain.model.Policy.builder()
+                        .name("Política de Inspección Técnica")
+                        .description("Flujo estándar de inspección de campo y medición")
+                        .version(1)
+                        .status(com.software.bpm_backend.policy.domain.model.PolicyStatus.PUBLISHED)
+                        .createdBy("admin@bpm.com")
+                        .createdAt(java.time.Instant.now())
+                        .nodes(java.util.List.of(
+                                com.software.bpm_backend.policy.domain.model.Node.builder()
+                                        .id("node-start")
+                                        .type(com.software.bpm_backend.policy.domain.model.NodeType.START)
+                                        .departmentId(deptIdByName.get("Medición"))
+                                        .build(),
+                                com.software.bpm_backend.policy.domain.model.Node.builder()
+                                        .id("node-1")
+                                        .type(com.software.bpm_backend.policy.domain.model.NodeType.ACTION)
+                                        .label("Inspección en campo")
+                                        .departmentId(deptIdByName.get("Técnico"))
+                                        .departmentName("Técnico")
+                                        .actionType(com.software.bpm_backend.policy.domain.model.ActionType.FORM)
+                                        .documentPermission(com.software.bpm_backend.policy.domain.model.DocumentPermission.VIEW_EDIT)
+                                        .build(),
+                                com.software.bpm_backend.policy.domain.model.Node.builder()
+                                        .id("node-end")
+                                        .type(com.software.bpm_backend.policy.domain.model.NodeType.END)
+                                        .departmentId(deptIdByName.get("Medición"))
+                                        .build()
+                        ))
+                        .edges(java.util.List.of(
+                                com.software.bpm_backend.policy.domain.model.Edge.builder()
+                                        .id("edge-1")
+                                        .sourceNodeId("node-start")
+                                        .targetNodeId("node-1")
+                                        .build(),
+                                com.software.bpm_backend.policy.domain.model.Edge.builder()
+                                        .id("edge-2")
+                                        .sourceNodeId("node-1")
+                                        .targetNodeId("node-end")
+                                        .build()
+                        ))
+                        .build();
+
+                policyRepository.save(policy);
+                log.info("[Seeder] Política de prueba insertada (DRAFT)");
         }
 }

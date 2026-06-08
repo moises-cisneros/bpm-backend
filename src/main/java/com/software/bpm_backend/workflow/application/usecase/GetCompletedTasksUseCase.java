@@ -37,14 +37,20 @@ public class GetCompletedTasksUseCase {
             return List.of();
         }
 
-        List<String> policyIds = instances.stream().map(ProcessInstance::getPolicyId).distinct().toList();
+        List<String> policyIds = instances.stream()
+                .filter(i -> i.getPolicy() != null && i.getPolicy().getPolicyId() != null)
+                .map(i -> i.getPolicy().getPolicyId())
+                .distinct()
+                .toList();
+
         Map<String, Policy> policyMap = policyRepository.findAllById(policyIds).stream()
                 .collect(Collectors.toMap(Policy::getId, Function.identity()));
 
         List<TaskSummaryResponse> result = new ArrayList<>();
 
         for (ProcessInstance instance : instances) {
-            String policyName = policyMap.containsKey(instance.getPolicyId()) ? policyMap.get(instance.getPolicyId()).getName() : "Política desconocida";
+            String pId = instance.getPolicy() != null ? instance.getPolicy().getPolicyId() : null;
+            String policyName = pId != null && policyMap.containsKey(pId) ? policyMap.get(pId).getName() : "Política desconocida";
 
             instance.getTaskRecords().stream()
                     .filter(tr -> tr.getStatus() == TaskStatus.COMPLETED && userId.equals(tr.getAssigneeId()))
@@ -53,7 +59,7 @@ public class GetCompletedTasksUseCase {
                                     .instanceId(instance.getId())
                                     .taskId(tr.getId())
                                     .actionDescription(tr.getName() != null ? tr.getName() : "Tarea sin nombre")
-                                    .departmentId(tr.getDepartmentId())
+                                    .departmentId(tr.getDepartment() != null ? tr.getDepartment().getDeptId() : null)
                                     .policyName(policyName)
                                     .status(tr.getStatus().name())
                                     .deadline(tr.getDeadline() != null ? tr.getDeadline().toString() : null)

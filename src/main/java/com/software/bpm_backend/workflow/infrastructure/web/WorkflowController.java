@@ -2,6 +2,7 @@ package com.software.bpm_backend.workflow.infrastructure.web;
 
 import com.software.bpm_backend.shared.security.JwtService;
 import com.software.bpm_backend.workflow.application.dto.AvailableTaskResponse;
+import com.software.bpm_backend.workflow.application.dto.BulkReassignRequest;
 import com.software.bpm_backend.workflow.application.dto.ClaimTaskResponse;
 import com.software.bpm_backend.workflow.application.dto.CompleteTaskRequest;
 import com.software.bpm_backend.workflow.application.dto.CompleteTaskResponse;
@@ -10,6 +11,7 @@ import com.software.bpm_backend.workflow.application.dto.ReassignTaskRequest;
 import com.software.bpm_backend.workflow.application.dto.ReassignTaskResponse;
 import com.software.bpm_backend.workflow.application.dto.TaskDetailResponse;
 import com.software.bpm_backend.workflow.application.dto.TaskSummaryResponse;
+import com.software.bpm_backend.workflow.application.usecase.BulkReassignTasksUseCase;
 import com.software.bpm_backend.workflow.application.usecase.ClaimTaskUseCase;
 import com.software.bpm_backend.workflow.application.usecase.CompleteTaskUseCase;
 import com.software.bpm_backend.workflow.application.usecase.GetAdminTasksKpiUseCase;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -42,6 +45,8 @@ import java.util.Map;
  * GET   /api/v1/tasks/available         — Tablero Pull del funcionario (ARCHITECTURE §2.3).
  * POST  /api/v1/tasks/{taskId}/claim    — Auto-asignación atómica (ARCHITECTURE §3.4).
  * PATCH /api/v1/tasks/{taskId}/complete — Completar tarea y avanzar el flujo (ARCHITECTURE §3.1).
+ * GET   /api/v1/tasks/pending           — Tareas pendientes de un usuario (BE-52).
+ * POST  /api/v1/tasks/bulk-reassign     — Reasignación masiva (BE-53).
  *
  * Todos requieren rol ROLE_FUNCIONARIO o ROLE_ADMIN.
  *
@@ -61,6 +66,7 @@ public class WorkflowController {
     private final CompleteTaskUseCase completeTaskUseCase;
     private final ReassignTaskUseCase reassignTaskUseCase;
     private final GetAdminTasksKpiUseCase getAdminTasksKpiUseCase;
+    private final BulkReassignTasksUseCase bulkReassignTasksUseCase;
     private final JwtService jwtService;
 
     /**
@@ -194,6 +200,31 @@ public class WorkflowController {
     private boolean hasAdminRole(UserDetails userDetails) {
         return userDetails.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+    }
+
+    /**
+     * Lista las tareas PENDING/IN_PROGRESS de un funcionario específico (BE-52).
+     * Usado antes de desactivar al usuario para planificar la reasignación.
+     */
+    @GetMapping("/pending")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<BulkReassignTasksUseCase.PendingTaskSummary>> getPendingTasksByUser(
+            @RequestParam String userId) {
+        return ResponseEntity.ok(bulkReassignTasksUseCase.getPendingTasksByUser(userId));
+    }
+
+    /**
+     * Reasignación masiva de tareas de un funcionario a otro (BE-53).
+     * Reasigna todas las tareas PENDING/IN_PROGRESS del usuario saliente al nuevo responsable.
+     * Emite evento STOMP /topic/tasks/{newUserId} para cada tarea reasignada.
+     */
+    @PostMapping("/bulk-reassign")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<BulkReassignTasksUseCase.BulkReassignResult> bulkReassign(
+            @Valid @RequestBody BulkReassignRequest request) {
+        BulkReassignTasksUseCase.BulkReassignResult result =
+                bulkReassignTasksUseCase.bulkReassign(request.getFromUserId(), request.getToUserId());
+        return ResponseEntity.ok(result);
     }
 
     private String extractDepartmentId(String token) {

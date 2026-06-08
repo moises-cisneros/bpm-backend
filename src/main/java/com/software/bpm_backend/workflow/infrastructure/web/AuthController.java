@@ -2,22 +2,27 @@ package com.software.bpm_backend.workflow.infrastructure.web;
 
 import com.software.bpm_backend.auth.application.usecase.AuthServiceExtended;
 import com.software.bpm_backend.shared.security.JwtService;
+import com.software.bpm_backend.workflow.application.dto.ClientRegisterRequest;
 import com.software.bpm_backend.workflow.domain.model.SystemUser;
+import com.software.bpm_backend.workflow.domain.model.UserRole;
 import com.software.bpm_backend.workflow.infrastructure.persistence.UserRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +30,8 @@ import java.util.Map;
 /**
  * Controller de autenticación. Endpoint público (no requiere JWT).
  * Permite obtener el JWT para las pruebas del criterio de aceptación.
+ *
+ * BE-54/55: POST /api/v1/auth/register — registro público exclusivo para CLIENTE.
  *
  * CLAUDE.md §4: request y response son DTOs separados — nunca exponer @Document.
  * AGENTS.md §2.1: inyección por constructor con @RequiredArgsConstructor.
@@ -38,6 +45,7 @@ public class AuthController {
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final AuthServiceExtended authServiceExtended;
+    private final PasswordEncoder passwordEncoder;
 
     /**
      * POST /api/v1/auth/login
@@ -65,7 +73,17 @@ public class AuthController {
         }
 
         String token = jwtService.generateToken(email, extraClaims);
-        
+
+        // BE-44: Actualizar last_login_at en audit_metadata
+        if (user.getAuditMetadata() == null) {
+            user.setAuditMetadata(SystemUser.AuditMetadata.builder()
+                    .lastLoginAt(Instant.now())
+                    .build());
+        } else {
+            user.getAuditMetadata().setLastLoginAt(Instant.now());
+        }
+        userRepository.save(user);
+
         // BE-44: Generar y retornar refresh token
         String refreshToken = authServiceExtended.createRefreshToken(email);
 
@@ -75,6 +93,49 @@ public class AuthController {
                 "email", email,
                 "roles", roleNames,
                 "fullName", user.getFullName()
+        ));
+    }
+
+    /**
+     * POST /api/v1/auth/register (BE-54/55)
+     * Registro público de nuevos clientes. EXCLUSIVO para rol CLIENTE.
+     * Cualquier intento de registrar roles superiores es rechazado con 403.
+     */
+    @PostMapping("/register")
+    public ResponseEntity<Map<String, Object>> register(
+            @Valid @RequestBody ClientRegisterRequest request) {
+
+        // BE-55: Validar email único
+        if (userRepository.existsByEmail(request.getEmail())) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of(
+                            "error", "EMAIL_ALREADY_EXISTS",
+                            "message", "El correo '" + request.getEmail() + "' ya está registrado. "
+                                    + "Por favor inicie sesión o utilice la opción de recuperar contraseña.",
+                            "timestamp", Instant.now().toString()
+                    ));
+        }
+
+        // BE-54: Crear usuario con rol CLIENTE hardcoded — no se puede escalar a ADMIN/FUNCIONARIO
+        SystemUser newClient = SystemUser.builder()
+                .email(request.getEmail())
+                .password(passwordEncoder.encode(request.getPassword()))
+                .fullName(request.getFullName())
+                .roles(List.of(UserRole.ROLE_CLIENTE))
+                .departmentIds(List.of())
+                .isActive(true)
+                .auditMetadata(SystemUser.AuditMetadata.builder()
+                        .createdAt(Instant.now())
+                        .build())
+                .build();
+
+        userRepository.save(newClient);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
+                "message", "Cuenta creada exitosamente.",
+                "email", newClient.getEmail(),
+                "fullName", newClient.getFullName(),
+                "role", UserRole.ROLE_CLIENTE.name()
         ));
     }
 

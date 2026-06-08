@@ -73,7 +73,7 @@ public class AiProxyService {
         Policy policy = policyRepository.findById(request.getPolicyId())
                 .orElseThrow(() -> new PolicyNotFoundException(request.getPolicyId()));
 
-        if (!policy.getHostAdminId().equals(callerEmail)) {
+        if (!policy.getCreatedBy().equals(callerEmail)) {
             throw new AiProxyAccessDeniedException(request.getPolicyId(), callerEmail);
         }
 

@@ -45,9 +45,12 @@ public class TramiteService {
      * @param clientName Nombre o ID del cliente (para seguimiento)
      * @param clientData Datos iniciales enviados por el cliente
      * @param startedBy  Usuario que inicia el trámite (puede ser el propio cliente o un funcionario)
+     * @param clientId   Email del cliente registrado en el sistema (para ownership BE-26). Nulo si externo.
      * @return El trámite creado
      */
-    public ProcessInstance initProcess(String policyId, String clientName, Map<String, Object> clientData, String startedBy) {
+    public ProcessInstance initProcess(String policyId, String clientName,
+                                       Map<String, Object> clientData,
+                                       String startedBy, String clientId) {
         Policy policy = policyRepository.findById(policyId)
                 .orElseThrow(() -> new IllegalArgumentException("Política no encontrada: " + policyId));
 
@@ -57,11 +60,17 @@ public class TramiteService {
         }
 
         ProcessInstance instance = ProcessInstance.builder()
-                .policyId(policy.getId())
-                .policyVersion(policy.getVersion() != null ? policy.getVersion() : 1)
-                .clientName(clientName)
+                .policy(ProcessInstance.PolicyRef.builder()
+                        .policyId(policy.getId())
+                        .version(policy.getVersion() != null ? policy.getVersion() : 1)
+                        .name(policy.getName())
+                        .build())
+                .customer(ProcessInstance.CustomerRef.builder()
+                        .name(clientName)
+                        .userId(clientId)
+                        .build())
                 .status(InstanceStatus.ACTIVE)
-                .createdAt(Instant.now())
+                .startDate(Instant.now())
                 .taskRecords(new ArrayList<>())
                 .build();
 
@@ -89,7 +98,7 @@ public class TramiteService {
                 .id(UUID.randomUUID().toString())
                 .nodeId(firstNode.getId())
                 .name(firstNode.getLabel() != null ? firstNode.getLabel() : "Primera tarea")
-                .departmentId(departmentId)
+                .department(TaskRecord.DepartmentRef.builder().deptId(departmentId).build())
                 .status(TaskStatus.AVAILABLE)
                 .startedAt(Instant.now())
                 .formData(clientData != null ? clientData : Map.of())

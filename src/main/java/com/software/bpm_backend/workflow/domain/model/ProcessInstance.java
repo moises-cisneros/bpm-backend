@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 
 import java.time.Instant;
 import java.util.List;
@@ -14,6 +15,10 @@ import java.util.Map;
  * Colección: process_instances
  * Representa un trámite activo iniciado a partir de una política publicada.
  * El historial de tareas (taskRecords) se embebe para evitar N+1 — ARCHITECTURE §1.3.
+ *
+ * BE-26: El campo startedBy (email/ID del iniciador) permite validar que un cliente
+ * solo pueda consultar sus propios trámites comparando con el sub del JWT.
+ *
  * Regla: @Data PROHIBIDO en @Document. Usar @Getter + @Setter + @Builder.
  */
 @Document(collection = "process_instances")
@@ -25,26 +30,46 @@ public class ProcessInstance {
     @Id
     private String id;
 
-    /** Referencia a la política (ID de auditoría) */
-    private String policyId;
+    @Field("policy")
+    private PolicyRef policy;
 
-    private Integer policyVersion;
-
-    private String clientName;
+    @Field("customer")
+    private CustomerRef customer;
 
     private InstanceStatus status;
 
-    private Instant createdAt;
+    @Field("active_nodes")
+    private List<String> activeNodes;
 
-    /** Fecha de publicación de la política base (UTC). */
-    private Instant publishedAt;
+    @Field("parallel_active_nodes")
+    private List<String> parallelActiveNodes;
 
-    /** Fecha global de vencimiento de la instancia (UTC). */
-    private Instant expiresAt;
+    @Field("start_date")
+    private Instant startDate;
 
-    /** Mapa nodeId -> duración SLA en minutos copiado desde la política publicada. */
-    private Map<String, Integer> slaConfiguration;
+    @Field("end_date")
+    private Instant endDate;
 
-    /** Historial completo de tareas embebidas */
+    @Field("task_records")
     private List<TaskRecord> taskRecords;
+
+    @Getter
+    @Setter
+    @Builder
+    public static class PolicyRef {
+        @Field("policy_id")
+        private String policyId;
+        private String name;
+        private Integer version;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    public static class CustomerRef {
+        @Field("user_id")
+        private String userId;
+        private String name;
+        private String phone;
+    }
 }

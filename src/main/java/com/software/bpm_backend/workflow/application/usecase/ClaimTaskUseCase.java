@@ -106,7 +106,7 @@ public class ClaimTaskUseCase {
                 .instanceId(updated.getId())
                 .taskId(claimed.getId())
                 .assigneeId(claimed.getAssigneeId())
-                .departmentId(claimed.getDepartmentId())
+                .departmentId(claimed.getDepartment().getDeptId())
                 .status(claimed.getStatus().name())
                 .message("Tarea reclamada exitosamente.")
                 .build();

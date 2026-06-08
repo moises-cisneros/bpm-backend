@@ -53,8 +53,13 @@ public class WorkflowStateMachine {
         ProcessInstance instance = instanceRepository.findById(instanceId)
                 .orElseThrow(() -> new IllegalArgumentException("Instancia no encontrada: " + instanceId));
 
-        Policy policy = policyRepository.findById(instance.getPolicyId())
-                .orElseThrow(() -> new IllegalArgumentException("Política no encontrada: " + instance.getPolicyId()));
+        String policyId = instance.getPolicy() != null ? instance.getPolicy().getPolicyId() : null;
+        if (policyId == null) {
+            throw new IllegalArgumentException("La instancia no tiene política asociada");
+        }
+
+        Policy policy = policyRepository.findById(policyId)
+                .orElseThrow(() -> new IllegalArgumentException("Política no encontrada: " + policyId));
 
         List<TaskRecord> records = instance.getTaskRecords();
 
@@ -177,7 +182,7 @@ public class WorkflowStateMachine {
                     .id(UUID.randomUUID().toString())
                     .nodeId(targetNode.getId())
                     .name(targetNode.getLabel() != null ? targetNode.getLabel() : "Acción sin nombre")
-                    .departmentId(normalizeDepartmentId(resolveDepartmentId(targetNode, policy)))
+                    .department(TaskRecord.DepartmentRef.builder().deptId(normalizeDepartmentId(resolveDepartmentId(targetNode, policy))).build())
                     .status(TaskStatus.AVAILABLE)
                     .startedAt(Instant.now())
                     .deadline(calculateDeadline(instance, targetNode.getId(), Instant.now()))
@@ -187,12 +192,13 @@ public class WorkflowStateMachine {
             records.add(taskToActivate);
         }
 
+        String deptIdStr = taskToActivate.getDepartment() != null ? taskToActivate.getDepartment().getDeptId() : null;
         log.info("Tarea {} disponible para departamento ID '{}'.",
-                taskToActivate.getId(), taskToActivate.getDepartmentId());
+                taskToActivate.getId(), deptIdStr);
 
         // Emitir evento WebSocket al canal del departamento ID (ARCHITECTURE §2.3)
         // El canal usa el departmentId (ObjectId de MongoDB), no el nombre.
-        String deptId = taskToActivate.getDepartmentId();
+        String deptId = taskToActivate.getDepartment() != null ? taskToActivate.getDepartment().getDeptId() : null;
         if (deptId != null && !deptId.isBlank()) {
             String channel = "/topic/tickets/" + deptId;
             messagingTemplate.convertAndSend(channel, Map.of(
@@ -320,11 +326,8 @@ public class WorkflowStateMachine {
     }
 
     private Instant calculateDeadline(ProcessInstance instance, String nodeId, Instant from) {
-        if (instance.getSlaConfiguration() == null) {
-            return from.plusSeconds(60L * 60L);
-        }
-        int minutes = instance.getSlaConfiguration().getOrDefault(nodeId, 60);
-        return from.plusSeconds(Math.max(1, minutes) * 60L);
+        // Default to 60 minutes
+        return from.plusSeconds(60L * 60L);
     }
 
 }

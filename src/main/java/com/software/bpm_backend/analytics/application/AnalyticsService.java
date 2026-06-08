@@ -66,16 +66,16 @@ public class AnalyticsService {
 
         List<ProcessInstance> instances;
         if (policyId != null && !policyId.isBlank()) {
-            instances = processInstanceRepository.findByPolicyId(policyId);
+            instances = processInstanceRepository.findByPolicyPolicyId(policyId);
         } else {
             instances = processInstanceRepository.findAll();
         }
 
         // Filtrar por rango temporal
         instances = instances.stream()
-                .filter(i -> i.getCreatedAt() != null
-                        && !i.getCreatedAt().isBefore(effectiveFrom)
-                        && !i.getCreatedAt().isAfter(effectiveTo))
+                .filter(i -> i.getStartDate() != null
+                        && !i.getStartDate().isBefore(effectiveFrom)
+                        && !i.getStartDate().isAfter(effectiveTo))
                 .toList();
 
         long total = instances.size();
@@ -86,14 +86,14 @@ public class AnalyticsService {
         // Tiempo promedio de completación en minutos
         OptionalDouble avgCompletionMinutes = instances.stream()
                 .filter(i -> i.getStatus() == InstanceStatus.COMPLETED
-                        && i.getCreatedAt() != null)
+                        && i.getStartDate() != null)
                 .mapToLong(i -> {
                     // Si la instancia está completada, calculamos el tiempo desde creación
                     // hasta que la última tarea fue completada
                     if (i.getTaskRecords() == null) return 0L;
                     return i.getTaskRecords().stream()
                             .filter(t -> t.getCompletedAt() != null)
-                            .mapToLong(t -> ChronoUnit.MINUTES.between(i.getCreatedAt(), t.getCompletedAt()))
+                            .mapToLong(t -> ChronoUnit.MINUTES.between(i.getStartDate(), t.getCompletedAt()))
                             .max()
                             .orElse(0L);
                 })

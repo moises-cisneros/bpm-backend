@@ -32,14 +32,18 @@ public class GetAdminTasksKpiUseCase {
         }
 
         Map<String, Policy> policyMap = policyRepository.findAllById(
-                instances.stream().map(ProcessInstance::getPolicyId).distinct().toList()
+                instances.stream()
+                        .filter(i -> i.getPolicy() != null && i.getPolicy().getPolicyId() != null)
+                        .map(i -> i.getPolicy().getPolicyId())
+                        .distinct()
+                        .toList()
         ).stream().collect(Collectors.toMap(Policy::getId, Function.identity()));
 
         List<AdminTaskKpiResponse> response = new ArrayList<>();
         Instant now = Instant.now();
         for (ProcessInstance instance : instances) {
-            String policyName = policyMap.containsKey(instance.getPolicyId())
-                    ? policyMap.get(instance.getPolicyId()).getName()
+            String policyName = policyMap.containsKey(instance.getPolicy().getPolicyId())
+                    ? policyMap.get(instance.getPolicy().getPolicyId()).getName()
                     : "Política desconocida";
             for (TaskRecord task : instance.getTaskRecords()) {
                 if (task.getStatus() == TaskStatus.COMPLETED || task.getStatus() == TaskStatus.SKIPPED) {
@@ -50,9 +54,9 @@ public class GetAdminTasksKpiUseCase {
                         .instanceId(instance.getId())
                         .taskId(task.getId())
                         .nodeId(task.getNodeId())
-                        .departmentId(task.getDepartmentId())
+                        .departmentId(task.getDepartment().getDeptId())
                         .assigneeId(task.getAssigneeId())
-                        .clientName(instance.getClientName())
+                        .clientName(instance.getCustomer().getName())
                         .policyName(policyName)
                         .status(task.getStatus().name())
                         .assignedAt(task.getAssignedAt() != null ? task.getAssignedAt().toString() : null)

@@ -20,8 +20,10 @@ public class Edge {
     @JsonAlias({"_id"})
     private String id;
 
+    @org.springframework.data.mongodb.core.mapping.Field("source_node_id")
     private String sourceNodeId;
 
+    @org.springframework.data.mongodb.core.mapping.Field("target_node_id")
     private String targetNodeId;
 
     /** Etiqueta visible de la arista (ej: SI/NO). Alias text para compatibilidad GoJS. */

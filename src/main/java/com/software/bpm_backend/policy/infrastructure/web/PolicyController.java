@@ -14,6 +14,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,6 +30,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+/**
+ * Controller de gestión de políticas (BE-01/02/03/04/06/07/16/17).
+ *
+ * Matriz de roles:
+ * - ADMIN: CRUD completo, publicar, actualizar formSchema.
+ * - FUNCIONARIO: lectura de políticas publicadas (para ver el flujo de sus tareas).
+ * - CLIENTE: sin acceso (políticas son documentos internos del sistema).
+ */
 @RestController
 @RequestMapping("/api/v1/policies")
 @RequiredArgsConstructor
@@ -37,6 +46,8 @@ public class PolicyController {
     private final PolicyManagementService policyManagementService;
     private final NodeFormSchemaService nodeFormSchemaService;
 
+    /** Lista políticas filtradas por estado. FUNCIONARIO puede ver PUBLISHED para seguimiento. */
+    @PreAuthorize("hasAnyRole('ADMIN', 'FUNCIONARIO')")
     @GetMapping
     public ResponseEntity<List<PolicySummaryResponse>> listPolicies(
             @RequestParam(required = false) String status) {
@@ -45,24 +56,32 @@ public class PolicyController {
         return ResponseEntity.ok(response);
     }
 
+    /** Lista políticas en borrador. Solo ADMIN puede ver borradores. */
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/drafts")
     public ResponseEntity<List<PolicySummaryResponse>> listDraftPolicies() {
         List<PolicySummaryResponse> response = policyManagementService.listDraftPolicies();
         return ResponseEntity.ok(response);
     }
 
+    /** Detalle de un borrador. Solo ADMIN. */
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/drafts/{id}")
     public ResponseEntity<PolicyDetailResponse> getDraftPolicyById(@PathVariable String id) {
         PolicyDetailResponse response = policyManagementService.getDraftPolicyById(id);
         return ResponseEntity.ok(response);
     }
 
+    /** Detalle de una política por ID. FUNCIONARIO puede ver publicadas. */
+    @PreAuthorize("hasAnyRole('ADMIN', 'FUNCIONARIO')")
     @GetMapping("/{id}")
     public ResponseEntity<PolicyDetailResponse> getPolicyById(@PathVariable String id) {
         PolicyDetailResponse response = policyManagementService.getPolicyById(id);
         return ResponseEntity.ok(response);
     }
 
+    /** Crea un nuevo borrador de política. Solo ADMIN. */
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping
     public ResponseEntity<PolicySummaryResponse> createPolicy(
             @Valid @RequestBody CreatePolicyRequest request,
@@ -72,6 +91,8 @@ public class PolicyController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    /** Actualiza metadata de una política DRAFT. Solo ADMIN. */
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/{id}/metadata")
     public ResponseEntity<PolicySummaryResponse> updateMetadata(
             @PathVariable String id,
@@ -81,12 +102,16 @@ public class PolicyController {
         return ResponseEntity.ok(response);
     }
 
+    /** Elimina un borrador de política (solo DRAFT, no PUBLISHED). Solo ADMIN. */
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deletePolicy(@PathVariable String id) {
         policyManagementService.deleteDraftPolicy(id);
         return ResponseEntity.noContent().build();
     }
 
+    /** Publica una política DRAFT → PUBLISHED (inmutable desde ese momento). Solo ADMIN. */
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/{id}/publish")
     public ResponseEntity<PolicyPublishResponse> publishPolicy(
             @PathVariable String id,
@@ -97,8 +122,9 @@ public class PolicyController {
 
     /**
      * Actualiza el formSchema de un nodo ACTION en una política DRAFT (BE-16/17).
-     * PATCH /api/v1/policies/{id}/nodes/{nodeId}/form
+     * PATCH /api/v1/policies/{id}/nodes/{nodeId}/form — Solo ADMIN.
      */
+    @PreAuthorize("hasRole('ADMIN')")
     @PatchMapping("/{id}/nodes/{nodeId}/form")
     public ResponseEntity<Policy> updateNodeFormSchema(
             @PathVariable String id,

@@ -36,6 +36,7 @@ public class DocumentController {
 
     private final DocumentService documentService;
     private final AuditLogService auditLogService;
+    private final com.software.bpm_backend.document.application.EtherpadService etherpadService;
 
     /**
      * Sube un documento a S3 y registra metadata + audit log (BE-28/32).
@@ -133,6 +134,22 @@ public class DocumentController {
 
         List<DocumentAuditLog> logs = auditLogService.query(documentId, userId, auditAction, from, to);
         return ResponseEntity.ok(logs);
+    }
+
+    /**
+     * Crea una sesión colaborativa en Etherpad (BE-36A).
+     */
+    @PostMapping("/api/v1/documents/etherpad/session")
+    @PreAuthorize("hasAnyRole('FUNCIONARIO', 'ADMIN')")
+    public ResponseEntity<Map<String, String>> createCollaborativeSession(
+            @RequestParam String processInstanceId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        
+        String userId = userDetails.getUsername();
+        // Normalmente tendríamos el nombre completo del usuario, pero usaremos el userId por simplicidad
+        Map<String, String> sessionData = etherpadService.createCollaborativeSession(processInstanceId, userId, userId);
+        
+        return ResponseEntity.ok(sessionData);
     }
 
     private String extractIp(HttpServletRequest request) {

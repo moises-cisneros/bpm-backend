@@ -7,12 +7,17 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
  * Colección: users
- * Almacena los usuarios del sistema (admins y funcionarios).
+ * Almacena los usuarios del sistema (admins, funcionarios y clientes).
  * La contraseña se almacena como hash BCrypt.
+ *
+ * ARCHITECTURE §3.5:
+ * - Soft Delete (is_active: false) — NUNCA deleteOne(). Preserva integridad histórica.
+ * - audit_metadata: created_at y last_login_at para trazabilidad.
  * Regla: @Data PROHIBIDO en @Document. Usar @Getter + @Setter + @Builder.
  */
 @Document(collection = "users")
@@ -26,7 +31,7 @@ public class SystemUser {
 
     private String email;
 
-    /** Hash BCrypt de la contraseña */
+    /** Hash BCrypt de la contraseña. NUNCA retornar en DTO. */
     private String password;
 
     private String fullName;
@@ -35,9 +40,50 @@ public class SystemUser {
 
     /**
      * IDs de los departamentos a los que pertenece el funcionario (ObjectIds de MongoDB).
-     * Vacío para admins (acceso global).
-     * Reemplaza a departmentName para garantizar integridad referencial por ID.
+     * Vacío para admins (acceso global) y clientes (sin departamento).
      */
     @Field("departmentIds")
     private List<String> departmentIds;
+
+    /**
+     * Flag de Soft Delete (BE-49, ADR-009).
+     * false = desactivado; nunca eliminar físicamente un usuario.
+     * Los usuarios inactivos no pueden loguearse ni asignárseles nuevas tareas.
+     */
+    @Builder.Default
+    @Field("is_active")
+    private boolean isActive = true;
+
+    /**
+     * Motivo de desactivación ingresado por el Administrador (BE-50).
+     * Nulo si el usuario está activo.
+     */
+    @Field("deactivation_reason")
+    private String deactivationReason;
+
+    /**
+     * Timestamp UTC de desactivación (BE-50).
+     */
+    @Field("deactivated_at")
+    private Instant deactivatedAt;
+
+    /**
+     * Metadata de auditoría: creación y último login (BE-49).
+     */
+    @Field("audit_metadata")
+    private AuditMetadata auditMetadata;
+
+    /**
+     * Sub-documento de metadata de auditoría embebido en users.
+     */
+    @Getter
+    @Setter
+    @Builder
+    public static class AuditMetadata {
+        @Field("created_at")
+        private Instant createdAt;
+
+        @Field("last_login_at")
+        private Instant lastLoginAt;
+    }
 }

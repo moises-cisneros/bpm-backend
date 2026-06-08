@@ -25,12 +25,12 @@ import java.util.Map;
 /**
  * Controller para consulta de estado de trámites (BE-25/26).
  *
- * GET /api/v1/processes/{id}/status — Estado del trámite con historial de nodos.
+ * GET  /api/v1/processes/{id}/status — Estado del trámite con historial de nodos.
+ * POST /api/v1/processes             — Iniciar un nuevo trámite (BE-20).
  *
  * ARCHITECTURE §Épica 3 — CU-08:
- * - Cualquier usuario autenticado puede llamar al endpoint.
- * - El servicio valida internamente que el cliente solo pueda ver su propio trámite (BE-26).
  * - Funcionarios y admins pueden ver cualquier trámite.
+ * - Clientes solo pueden ver sus propios trámites (ownership por clientId/startedBy).
  */
 @RestController
 @RequestMapping("/api/v1/processes")
@@ -42,41 +42,51 @@ public class ProcessController {
 
     /**
      * Retorna el estado del trámite con historial de nodos (BE-25).
+     * El cliente solo puede ver su propio trámite (BE-26).
      *
      * @param processInstanceId ID del trámite
-     * @param userDetails       Principal del JWT para validar ownership (BE-26)
+     * @param userDetails       Principal del JWT para validar ownership
      */
     @GetMapping("/{id}/status")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyRole('ADMIN', 'FUNCIONARIO', 'CLIENTE')")
     public ResponseEntity<ProcessStatusResponse> getProcessStatus(
             @PathVariable("id") String processInstanceId,
             @AuthenticationPrincipal UserDetails userDetails) {
 
-        boolean isAdmin = userDetails.getAuthorities().stream()
+        // BE-26: Si tiene ROLE_ADMIN o ROLE_FUNCIONARIO → acceso total. ROLE_CLIENTE → solo el suyo.
+        boolean isAdminOrFuncionario = userDetails.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())
                         || "ROLE_FUNCIONARIO".equals(a.getAuthority()));
 
         ProcessStatusResponse response = getProcessStatusUseCase.execute(
-                processInstanceId, userDetails.getUsername(), isAdmin);
+                processInstanceId, userDetails.getUsername(), isAdminOrFuncionario);
 
         return ResponseEntity.ok(response);
     }
 
     /**
      * Inicia un nuevo trámite (BE-20).
+     * El campo clientId se completa con el email del iniciador cuando el rol es CLIENTE.
      */
     @PostMapping
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAnyRole('ADMIN', 'FUNCIONARIO', 'CLIENTE')")
     public ResponseEntity<ProcessInstance> startProcess(
             @Valid @RequestBody StartProcessRequest request,
             @AuthenticationPrincipal UserDetails userDetails) {
-        
+
         String startedBy = userDetails.getUsername();
+
+        // Si el iniciador es un cliente, su email se asigna como clientId para ownership
+        boolean isClient = userDetails.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_CLIENTE".equals(a.getAuthority()));
+        String clientId = isClient ? startedBy : request.getClientId();
+
         ProcessInstance instance = tramiteService.initProcess(
                 request.getPolicyId(),
                 request.getClientName() != null ? request.getClientName() : startedBy,
                 request.getClientData(),
-                startedBy
+                startedBy,
+                clientId
         );
 
         return ResponseEntity.status(HttpStatus.CREATED).body(instance);
@@ -90,9 +100,12 @@ public class ProcessController {
     public static class StartProcessRequest {
         @NotBlank
         private String policyId;
-        
+
         private String clientName;
-        
+
+        /** Email del cliente registrado en el sistema (para ownership BE-26). Opcional. */
+        private String clientId;
+
         private Map<String, Object> clientData;
     }
 }

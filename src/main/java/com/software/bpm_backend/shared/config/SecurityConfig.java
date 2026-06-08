@@ -63,8 +63,10 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Preflight CORS
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                // Login público
+                // Autenticación pública
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
+                // BE-54: Registro público exclusivo para clientes — sin JWT
+                .requestMatchers(HttpMethod.POST, "/api/v1/auth/register").permitAll()
                 // WebSocket handshake — el JWT se valida en el interceptor de WS
                 .requestMatchers("/ws/**").permitAll()
                 // Políticas: requiere JWT válido (autenticación HTTP)
@@ -75,6 +77,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/users/**").hasRole("ADMIN")
                 // Proxy hacia microservicio IA — solo administradores pueden generar comandos
                 .requestMatchers("/api/v1/ai/**").hasRole("ADMIN")
+                // BE-25/26: El cliente puede consultar el estado de sus propios trámites
+                .requestMatchers(HttpMethod.GET, "/api/v1/processes/{id}/status").hasAnyRole("ADMIN", "FUNCIONARIO", "CLIENTE")
                 // Endpoints de funcionario y admin (admin también puede ver process-instances)
                 .requestMatchers("/api/v1/process-instances/**").hasAnyRole("ADMIN", "FUNCIONARIO")
                 .requestMatchers("/api/v1/tasks/**").hasAnyRole("ADMIN", "FUNCIONARIO")

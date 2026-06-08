@@ -27,44 +27,52 @@ import com.software.bpm_backend.policy.domain.model.FormFieldSchema;
 @Builder
 public class TaskRecord {
 
-    /** UUID único del registro de tarea */
+    @Field("task_id")
     private String id;
 
-    /** Referencia al nodo del grafo de la política */
+    @Field("node_id")
     private String nodeId;
 
-    /** Nombre de la acción original, copiado de node.getLabel() */
     private String name;
 
-    /** ID del departamento (ObjectId). Copiado del nodo Swimlane padre en tiempo de creación. */
-    @Field("departmentId")
-    private String departmentId;
+    @Field("department")
+    private DepartmentRef department;
 
     private TaskStatus status;
 
-    /** ID del funcionario asignado. Null si aún no fue reclamado. */
+    @Field("assignee_id")
     private String assigneeId;
 
-    /** Momento en que el funcionario reclama la tarea (UTC). */
+    @Field("assigned_at")
     private Instant assignedAt;
 
-    /** Fecha límite de la tarea calculada por SLA (UTC). */
     private Instant deadline;
 
-    /** IDs de usuarios penalizados/bloqueados para reclamar esta tarea. */
     @Builder.Default
+    @Field("blocked_user_ids")
     private List<String> blockedUserIds = new ArrayList<>();
 
-    /** Datos del formulario completado por el funcionario */
+    @Field("form_data")
     private Map<String, Object> formData;
 
+    @Field("started_at")
     private Instant startedAt;
 
+    @Field("completed_at")
     private Instant completedAt;
 
-    /** Tipo de acción de esta tarea polimórfica. Copiada del nodo Action original. */
+    @Field("action_type")
     private ActionType actionType;
 
-    /** Schema del formulario. Copiado del nodo Action original. */
+    @Field("form_schema")
     private List<FormFieldSchema> formSchema;
+
+    @Getter
+    @Setter
+    @Builder
+    public static class DepartmentRef {
+        @Field("dept_id")
+        private String deptId;
+        private String name;
+    }
 }

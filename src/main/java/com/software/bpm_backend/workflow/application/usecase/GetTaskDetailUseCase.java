@@ -40,8 +40,8 @@ public class GetTaskDetailUseCase {
         TaskRecord tr = taskRecordOpt.get();
 
         String policyName = "Política desconocida";
-        if (instance.getPolicyId() != null) {
-            Policy policy = policyRepository.findById(instance.getPolicyId()).orElse(null);
+        if (instance.getPolicy() != null && instance.getPolicy().getPolicyId() != null) {
+            Policy policy = policyRepository.findById(instance.getPolicy().getPolicyId()).orElse(null);
             if (policy != null) {
                 policyName = policy.getName();
             }
@@ -52,8 +52,8 @@ public class GetTaskDetailUseCase {
                 .taskId(tr.getId())
                 .taskName(tr.getName() != null ? tr.getName() : "Tarea sin nombre")
                 .nodeId(tr.getNodeId())
-                .departmentId(tr.getDepartmentId())
-                .clientName(instance.getClientName())
+                .departmentId(tr.getDepartment() != null ? tr.getDepartment().getDeptId() : null)
+                .clientName(instance.getCustomer() != null ? instance.getCustomer().getName() : null)
                 .policyName(policyName)
                 .status(tr.getStatus().name())
                 .availableAt(tr.getStartedAt() != null ? tr.getStartedAt().toString() : null)

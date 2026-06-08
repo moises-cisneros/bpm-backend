@@ -20,5 +20,6 @@ public class Prerequisites {
     /** "ALL" o "ANY" */
     private String mode;
 
+    @org.springframework.data.mongodb.core.mapping.Field("node_ids")
     private List<String> nodeIds;
 }

@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 
 import java.time.Instant;
 import java.util.List;
@@ -34,8 +35,8 @@ public class Policy {
 
     private PolicyStatus status;
 
-    /** ID del usuario admin dueño de esta política */
-    private String hostAdminId;
+    @Field("created_by")
+    private String createdBy;
 
     private Integer version;
 
@@ -45,12 +46,9 @@ public class Policy {
     /** Aristas del grafo (embedidas) */
     private List<Edge> edges;
 
-    /** Fecha de publicación en UTC. */
-    private Instant publishedAt;
+    @Field("created_at")
+    private Instant createdAt;
 
-    /** Fecha de vencimiento global en UTC para la política. */
-    private Instant expiresAt;
-
-    /** Mapa nodeId -> duración SLA en minutos para nodos ACTION. */
-    private Map<String, Integer> slaConfiguration;
+    @Field("ai_metadata")
+    private AiMetadata aiMetadata;
 }

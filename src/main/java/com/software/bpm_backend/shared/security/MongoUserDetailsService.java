@@ -17,6 +17,7 @@ import java.util.List;
  * Necesario para que JwtAuthenticationFilter pueda verificar el token
  * contra el usuario almacenado.
  *
+ * BE-51: Los usuarios con is_active=false no pueden autenticarse.
  * AGENTS.md §2.1: inyección por constructor con @RequiredArgsConstructor.
  */
 @Service
@@ -29,6 +30,12 @@ public class MongoUserDetailsService implements UserDetailsService {
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
         SystemUser user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado: " + email));
+
+        // BE-51: Bloquear login a usuarios desactivados por soft-delete
+        if (!user.isActive()) {
+            throw new UsernameNotFoundException(
+                    "La cuenta de usuario '" + email + "' ha sido desactivada.");
+        }
 
         List<SimpleGrantedAuthority> authorities = user.getRoles().stream()
                 .map(role -> new SimpleGrantedAuthority(role.name()))

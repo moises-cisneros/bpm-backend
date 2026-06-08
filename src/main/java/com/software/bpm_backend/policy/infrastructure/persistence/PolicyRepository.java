@@ -16,5 +16,5 @@ public interface PolicyRepository extends MongoRepository<Policy, String> {
 
     List<Policy> findByStatus(PolicyStatus status);
 
-    List<Policy> findByHostAdminId(String hostAdminId);
+    List<Policy> findByCreatedBy(String createdBy);
 }

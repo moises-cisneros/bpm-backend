@@ -70,12 +70,11 @@ public class PolicyManagementService {
                 .description(policy.getDescription())
                 .version(policy.getVersion())
                 .status(policy.getStatus())
-                .hostAdminId(policy.getHostAdminId())
+                .createdBy(policy.getCreatedBy())
                 .nodes(policy.getNodes())
                 .edges(policy.getEdges())
-                .publishedAt(policy.getPublishedAt())
-                .expiresAt(policy.getExpiresAt())
-                .slaConfiguration(policy.getSlaConfiguration())
+                .createdAt(policy.getCreatedAt())
+                .aiMetadata(policy.getAiMetadata())
                 .build();
     }
 
@@ -85,7 +84,7 @@ public class PolicyManagementService {
         return getPolicyById(policyId);
     }
 
-    public PolicySummaryResponse createDraftPolicy(CreatePolicyRequest request, String hostAdminId) {
+    public PolicySummaryResponse createDraftPolicy(CreatePolicyRequest request, String createdBy) {
         String normalizedName = normalizeRequiredName(request.getName());
         String normalizedDescription = normalizeOptionalDescription(request.getDescription());
 
@@ -93,7 +92,8 @@ public class PolicyManagementService {
                 .name(normalizedName)
                 .description(normalizedDescription)
                 .status(PolicyStatus.DRAFT)
-                .hostAdminId(hostAdminId)
+                .createdBy(createdBy)
+                .createdAt(Instant.now())
                 .version(1)
                 .nodes(new ArrayList<>())
                 .edges(new ArrayList<>())
@@ -148,9 +148,6 @@ public class PolicyManagementService {
         validateCriticalPathDuration(policy, now, expiresAt, slaConfiguration);
 
         policy.setStatus(PolicyStatus.PUBLISHED);
-        policy.setPublishedAt(now);
-        policy.setExpiresAt(expiresAt);
-        policy.setSlaConfiguration(slaConfiguration);
         policyRepository.save(policy);
         createInitialProcessInstance(policy, now, expiresAt, slaConfiguration);
 
@@ -174,8 +171,8 @@ public class PolicyManagementService {
     }
 
     private PolicySummaryResponse toSummary(Policy policy) {
-        long totalInstances = processInstanceRepository.countByPolicyId(policy.getId());
-        long completedInstances = processInstanceRepository.countByPolicyIdAndStatus(policy.getId(), InstanceStatus.COMPLETED);
+        long totalInstances = processInstanceRepository.countByPolicyPolicyId(policy.getId());
+        long completedInstances = processInstanceRepository.countByPolicyPolicyIdAndStatus(policy.getId(), InstanceStatus.COMPLETED);
 
         PolicyLifecycleStatus lifecycleStatus;
         PolicyMetricsResponse metrics = null;
@@ -184,8 +181,8 @@ public class PolicyManagementService {
             lifecycleStatus = PolicyLifecycleStatus.DRAFT;
         } else if (completedInstances > 0) {
             lifecycleStatus = PolicyLifecycleStatus.COMPLETED;
-            long activeInstances = processInstanceRepository.countByPolicyIdAndStatus(policy.getId(), InstanceStatus.ACTIVE);
-            long cancelledInstances = processInstanceRepository.countByPolicyIdAndStatus(policy.getId(), InstanceStatus.CANCELLED);
+            long activeInstances = processInstanceRepository.countByPolicyPolicyIdAndStatus(policy.getId(), InstanceStatus.ACTIVE);
+            long cancelledInstances = processInstanceRepository.countByPolicyPolicyIdAndStatus(policy.getId(), InstanceStatus.CANCELLED);
 
             metrics = PolicyMetricsResponse.builder()
                     .totalInstances(totalInstances)
@@ -367,7 +364,7 @@ public class PolicyManagementService {
                     .id(UUID.randomUUID().toString())
                     .nodeId(node.getId())
                     .name(node.getLabel() != null ? node.getLabel() : "Acción sin nombre")
-                    .departmentId(normalizeDepartmentId(departmentId))
+                    .department(TaskRecord.DepartmentRef.builder().deptId(normalizeDepartmentId(departmentId)).build())
                     .status(initialStatus)
                     .startedAt(taskStartedAt)
                     .deadline(taskDeadline)
@@ -391,14 +388,17 @@ public class PolicyManagementService {
         }
 
         ProcessInstance instance = ProcessInstance.builder()
-                .policyId(policy.getId())
-                .policyVersion(policy.getVersion())
-                .clientName("Instancia inicial")
+                .policy(ProcessInstance.PolicyRef.builder()
+                        .policyId(policy.getId())
+                        .version(policy.getVersion())
+                        .name(policy.getName())
+                        .build())
+                .customer(ProcessInstance.CustomerRef.builder()
+                        .name("Instancia inicial")
+                        .build())
                 .status(InstanceStatus.ACTIVE)
-                .createdAt(publishedAt)
-                .publishedAt(publishedAt)
-                .expiresAt(expiresAt)
-                .slaConfiguration(new HashMap<>(slaConfiguration))
+                .startDate(publishedAt)
+                .endDate(expiresAt)
                 .taskRecords(initialTasks)
                 .build();
         processInstanceRepository.save(instance);

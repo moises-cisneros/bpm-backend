@@ -42,9 +42,14 @@ public class Node {
     private NodeCategory category;
 
     /** ID técnico del departamento (ObjectId) para swimlanes y nodos asignables. */
+    @org.springframework.data.mongodb.core.mapping.Field("department_id")
     private String departmentId;
 
+    @org.springframework.data.mongodb.core.mapping.Field("department_name")
+    private String departmentName;
+
     /** Si es nodo hijo, referencia al ID del SWIMLANE padre. Null si es raíz. */
+    @org.springframework.data.mongodb.core.mapping.Field("parent_id")
     private String parentId;
 
     /** Compatibilidad GoJS: id del nodo grupo (swimlane) al que pertenece este nodo. */
@@ -103,6 +108,7 @@ public class Node {
     @Builder.Default
     @JsonAlias({"FormSchema", "form_schema", "formSchemaMap"})
     @JsonSetter(nulls = Nulls.AS_EMPTY)
+    @org.springframework.data.mongodb.core.mapping.Field("form_schema")
     private List<FormFieldSchema> formSchema = new ArrayList<>();
 
     private Prerequisites prerequisites;
@@ -113,6 +119,7 @@ public class Node {
      * Por defecto NONE (sin acceso) si no se especifica.
      */
     @Builder.Default
+    @org.springframework.data.mongodb.core.mapping.Field("document_permission")
     private DocumentPermission documentPermission = DocumentPermission.NONE;
 
     /**

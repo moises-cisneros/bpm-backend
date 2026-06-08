@@ -19,10 +19,9 @@ public class PolicyDetailResponse {
     private String description;
     private Integer version;
     private PolicyStatus status;
-    private String hostAdminId;
+    private String createdBy;
     private List<Node> nodes;
     private List<Edge> edges;
-    private Instant publishedAt;
-    private Instant expiresAt;
-    private Map<String, Integer> slaConfiguration;
+    private Instant createdAt;
+    private com.software.bpm_backend.policy.domain.model.AiMetadata aiMetadata;
 }

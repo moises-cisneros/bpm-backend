@@ -21,13 +21,13 @@ public interface ProcessInstanceRepository extends MongoRepository<ProcessInstan
 
     List<ProcessInstance> findByStatus(InstanceStatus status);
 
-    List<ProcessInstance> findByPolicyId(String policyId);
+    List<ProcessInstance> findByPolicyPolicyId(String policyId);
 
-    long countByPolicyId(String policyId);
+    long countByPolicyPolicyId(String policyId);
 
-    long countByPolicyIdAndStatus(String policyId, InstanceStatus status);
+    long countByPolicyPolicyIdAndStatus(String policyId, InstanceStatus status);
 
     /** Busca instancias que tengan al menos un TaskRecord AVAILABLE para el departmentId dado. */
-    @Query("{ 'taskRecords' : { $elemMatch : { 'status' : 'AVAILABLE', 'departmentId' : ?0 } } }")
+    @Query("{ 'task_records' : { $elemMatch : { 'status' : 'AVAILABLE', 'department.dept_id' : ?0 } } }")
     List<ProcessInstance> findAvailableTasksByDepartmentId(String departmentId);
 }

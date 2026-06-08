@@ -89,7 +89,8 @@ public class GetAvailableTasksUseCase {
 
         // Pre-cargar políticas para resolver el nombre de la política
         List<String> policyIds = instances.stream()
-                .map(ProcessInstance::getPolicyId)
+                .filter(i -> i.getPolicy() != null && i.getPolicy().getPolicyId() != null)
+                .map(i -> i.getPolicy().getPolicyId())
                 .distinct()
                 .toList();
 
@@ -100,22 +101,23 @@ public class GetAvailableTasksUseCase {
         List<TaskSummaryResponse> result = new ArrayList<>();
 
         for (ProcessInstance instance : instances) {
-            String policyName = policyMap.containsKey(instance.getPolicyId())
-                    ? policyMap.get(instance.getPolicyId()).getName()
+            String pId = instance.getPolicy() != null ? instance.getPolicy().getPolicyId() : null;
+            String policyName = pId != null && policyMap.containsKey(pId)
+                    ? policyMap.get(pId).getName()
                     : "Política desconocida";
 
             instance.getTaskRecords().stream()
                     .filter(tr -> tr.getStatus() == TaskStatus.AVAILABLE
                             // ROLE_ADMIN ve todas las tareas sin importar departamento.
                             // ROLE_FUNCIONARIO solo ve las tareas de su propio departamento.
-                            && (isAdmin || Objects.equals(normalizedDepartmentId, normalizeDepartmentId(tr.getDepartmentId()))))
+                            && (isAdmin || Objects.equals(normalizedDepartmentId, normalizeDepartmentId(tr.getDepartment() != null ? tr.getDepartment().getDeptId() : null))))
                     .filter(tr -> tr.getBlockedUserIds() == null || tr.getBlockedUserIds().stream().noneMatch(userId::equals))
                     .forEach(tr -> result.add(
                             TaskSummaryResponse.builder()
                                     .instanceId(instance.getId())
                                     .taskId(tr.getId())
                                     .actionDescription(tr.getName() != null ? tr.getName() : "Tarea sin nombre")
-                                    .departmentId(tr.getDepartmentId())
+                                    .departmentId(tr.getDepartment() != null ? tr.getDepartment().getDeptId() : null)
                                     .policyName(policyName)
                                     .status(tr.getStatus().name())
                                     .deadline(tr.getDeadline() != null ? tr.getDeadline().toString() : null)

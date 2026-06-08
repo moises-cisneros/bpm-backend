@@ -80,23 +80,34 @@ public class DocumentService {
                                          String nodeId,
                                          String uploadedByUserId,
                                          String ipOrigin) throws IOException {
+        String originalFilename = file.getOriginalFilename() != null
+                ? file.getOriginalFilename() : "archivo";
+        return uploadDocumentBytes(file.getBytes(), originalFilename, file.getContentType(), 
+                processInstanceId, nodeId, uploadedByUserId, ipOrigin);
+    }
+
+    public DocumentRecord uploadDocumentBytes(byte[] fileBytes,
+                                              String originalFilename,
+                                              String contentType,
+                                              String processInstanceId,
+                                              String nodeId,
+                                              String uploadedByUserId,
+                                              String ipOrigin) {
         // BE-32: Verificar permiso documental del nodo activo
         verifyDocumentPermission(processInstanceId, nodeId, uploadedByUserId,
                 DocumentPermission.VIEW_EDIT);
 
         String uuid = UUID.randomUUID().toString();
-        String originalFilename = file.getOriginalFilename() != null
-                ? file.getOriginalFilename() : "archivo";
         String s3Key = "tramites/" + processInstanceId + "/" + uuid + "/" + originalFilename;
 
         // Subir a S3
         PutObjectRequest putRequest = PutObjectRequest.builder()
                 .bucket(s3Bucket)
                 .key(s3Key)
-                .contentType(file.getContentType())
+                .contentType(contentType)
                 .build();
 
-        s3Client.putObject(putRequest, RequestBody.fromBytes(file.getBytes()));
+        s3Client.putObject(putRequest, RequestBody.fromBytes(fileBytes));
         log.info("[S3 UPLOAD] Archivo subido. processId='{}', nodeId='{}', s3Key='{}'",
                 processInstanceId, nodeId, s3Key);
 
@@ -105,7 +116,7 @@ public class DocumentService {
                 .processInstanceId(processInstanceId)
                 .nodeId(nodeId)
                 .name(originalFilename)
-                .mimeType(file.getContentType())
+                .mimeType(contentType)
                 .s3Key(s3Key)
                 .s3Bucket(s3Bucket)
                 .uploadedBy(uploadedByUserId)
@@ -205,9 +216,14 @@ public class DocumentService {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Trámite no encontrado: " + processInstanceId));
 
-        Policy policy = policyRepository.findById(instance.getPolicyId())
+        String policyId = instance.getPolicy() != null ? instance.getPolicy().getPolicyId() : null;
+        if (policyId == null) {
+            throw new IllegalArgumentException("El trámite no tiene política asociada");
+        }
+        
+        Policy policy = policyRepository.findById(policyId)
                 .orElseThrow(() -> new IllegalArgumentException(
-                        "Política no encontrada: " + instance.getPolicyId()));
+                        "Política no encontrada: " + policyId));
 
         // Buscar el nodo en la política para obtener su documentPermission
         Node targetNode = policy.getNodes().stream()

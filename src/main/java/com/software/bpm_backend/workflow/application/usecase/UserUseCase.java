@@ -1,5 +1,6 @@
 package com.software.bpm_backend.workflow.application.usecase;
 
+import com.software.bpm_backend.workflow.application.dto.DeactivateUserRequest;
 import com.software.bpm_backend.workflow.application.dto.UserCreateDTO;
 import com.software.bpm_backend.workflow.application.dto.UserDTO;
 import com.software.bpm_backend.workflow.application.dto.UserUpdateDTO;
@@ -9,9 +10,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * Lógica de negocio para gestión del ciclo de vida de usuarios (BE-49/50/51).
+ *
+ * RESTRICCIÓN ABSOLUTA: NUNCA llamar a userRepository.deleteById() ni deleteOne().
+ * Todo "borrado" es un soft-delete: is_active=false + deactivation_reason + timestamp.
+ */
 @Service
 @RequiredArgsConstructor
 public class UserUseCase {
@@ -23,6 +31,17 @@ public class UserUseCase {
         return userRepository.findAll().stream().map(this::toDTO).collect(Collectors.toList());
     }
 
+    /** BE-51: Listar solo funcionarios activos (para asignación de tareas). */
+    public List<UserDTO> getActiveUsers() {
+        return userRepository.findAllByIsActiveTrue().stream().map(this::toDTO).collect(Collectors.toList());
+    }
+
+    /** BE-51: Listar funcionarios activos de un departamento específico (para reasignación). */
+    public List<UserDTO> getActiveUsersByDepartment(String departmentId) {
+        return userRepository.findByDepartmentIdsContainingAndIsActiveTrue(departmentId)
+                .stream().map(this::toDTO).collect(Collectors.toList());
+    }
+
     public UserDTO getUserById(String id) {
         SystemUser user = userRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado con ID: " + id));
@@ -31,7 +50,7 @@ public class UserUseCase {
 
     public UserDTO createUser(UserCreateDTO dto) {
         if (userRepository.existsByEmail(dto.getEmail())) {
-            throw new IllegalArgumentException("El email ya está registrado");
+            throw new IllegalArgumentException("El email ya está registrado.");
         }
 
         SystemUser user = SystemUser.builder()
@@ -40,6 +59,10 @@ public class UserUseCase {
                 .fullName(dto.getFullName())
                 .roles(dto.getRoles() != null ? dto.getRoles() : List.of())
                 .departmentIds(dto.getDepartmentIds() != null ? dto.getDepartmentIds() : List.of())
+                .isActive(true)
+                .auditMetadata(SystemUser.AuditMetadata.builder()
+                        .createdAt(Instant.now())
+                        .build())
                 .build();
 
         userRepository.save(user);
@@ -61,8 +84,47 @@ public class UserUseCase {
         return toDTO(user);
     }
 
-    public void deleteUser(String id) {
-        userRepository.deleteById(id);
+    /**
+     * Soft-delete de usuario con motivo obligatorio (BE-50).
+     * NUNCA elimina el documento físicamente de MongoDB.
+     * Los trámites e historiales previos del usuario se preservan intactos.
+     *
+     * @param id     ID del usuario a desactivar
+     * @param reason Motivo de desactivación (obligatorio, ej: "Transferencia", "Cese")
+     */
+    public UserDTO deactivateUser(String id, DeactivateUserRequest request) {
+        SystemUser user = userRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado con ID: " + id));
+
+        if (!user.isActive()) {
+            throw new IllegalArgumentException("El usuario con ID " + id + " ya se encuentra desactivado.");
+        }
+
+        user.setActive(false);
+        user.setDeactivationReason(request.getReason());
+        user.setDeactivatedAt(Instant.now());
+
+        userRepository.save(user);
+        return toDTO(user);
+    }
+
+    /**
+     * Reactiva un usuario previamente desactivado.
+     */
+    public UserDTO reactivateUser(String id) {
+        SystemUser user = userRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado con ID: " + id));
+
+        if (user.isActive()) {
+            throw new IllegalArgumentException("El usuario con ID " + id + " ya está activo.");
+        }
+
+        user.setActive(true);
+        user.setDeactivationReason(null);
+        user.setDeactivatedAt(null);
+
+        userRepository.save(user);
+        return toDTO(user);
     }
 
     private UserDTO toDTO(SystemUser user) {
@@ -72,6 +134,9 @@ public class UserUseCase {
                 .fullName(user.getFullName())
                 .roles(user.getRoles())
                 .departmentIds(user.getDepartmentIds())
+                .isActive(user.isActive())
+                .deactivationReason(user.getDeactivationReason())
+                .deactivatedAt(user.getDeactivatedAt())
                 .build();
     }
 }
