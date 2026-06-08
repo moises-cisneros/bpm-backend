@@ -2,42 +2,64 @@
 # audit-endpoints.sh — Verifica @PreAuthorize en todos los Controllers de bpm-backend
 # Uso: bash .github/copilot/skills/endpoint-audit/scripts/audit-endpoints.sh
 
-CONTROLLERS_DIR="src/main/java/com/flowgov/controller"
-ISSUES=0
+CONTROLLERS_DIR="src/main/java/com/software/bpm_backend"
+ISSUES_FILE=$(mktemp)
+echo "0" > "$ISSUES_FILE"
+
+# Endpoints públicos que no requieren @PreAuthorize (están permitidos en SecurityConfig)
+PUBLIC_ENDPOINTS="@PostMapping(\"/login\")\|@PostMapping(\"/register\")\|@PostMapping(\"/refresh\")\|@PostMapping(\"/logout\")"
 
 echo "===== FlowGov Backend — Endpoint Security Audit ====="
 echo ""
 
-# Buscar métodos de controller sin @PreAuthorize
-for file in $(find "$CONTROLLERS_DIR" -name "*.java" -not -path "*/mcp/*"); do
+# Buscar métodos de controller sin @PreAuthorize (ventana de 5 líneas)
+# Excluye McpController: se protege por X-MCP-Api-Key (ADR-005), no por JWT
+for file in $(find "$CONTROLLERS_DIR" -name "*Controller.java" -path "*/web/*" ! -name "McpController.java"); do
   echo "📁 Auditando: $file"
-  
-  # Detectar métodos GET/POST/PUT/PATCH/DELETE sin @PreAuthorize en la línea anterior
-  grep -n "@GetMapping\|@PostMapping\|@PutMapping\|@PatchMapping\|@DeleteMapping" "$file" | while read -r match; do
-    line_num=$(echo "$match" | cut -d: -f1)
-    prev_line=$((line_num - 1))
-    
-    prev_content=$(sed -n "${prev_line}p" "$file")
-    
-    if ! echo "$prev_content" | grep -q "@PreAuthorize\|@Secured"; then
-      method_sig=$(sed -n "${line_num}p" "$file")
-      echo "  ⚠️  MISSING @PreAuthorize at line $line_num: $method_sig"
-      ISSUES=$((ISSUES + 1))
+
+  while IFS=: read -r line_num rest; do
+    mapping_content=$(sed -n "${line_num}p" "$file")
+
+    # Saltar endpoints públicos conocidos
+    if echo "$mapping_content" | grep -q "$PUBLIC_ENDPOINTS"; then
+      continue
     fi
-  done
+
+    # Buscar @PreAuthorize en las 5 líneas anteriores y 2 posteriores al @*Mapping
+    # (Java permite cualquier orden de anotaciones)
+    window_start=$((line_num - 5))
+    window_end=$((line_num + 2))
+    if [ "$window_start" -lt 1 ]; then window_start=1; fi
+    total_lines=$(wc -l < "$file")
+    if [ "$window_end" -gt "$total_lines" ]; then window_end=$total_lines; fi
+
+    context=$(sed -n "${window_start},${window_end}p" "$file")
+
+    if ! echo "$context" | grep -q "@PreAuthorize\|@Secured"; then
+      echo "  ⚠️  MISSING @PreAuthorize at line ${line_num}: ${mapping_content}"
+      count=$(cat "$ISSUES_FILE")
+      echo $((count + 1)) > "$ISSUES_FILE"
+    fi
+  done < <(grep -n "@GetMapping\|@PostMapping\|@PutMapping\|@PatchMapping\|@DeleteMapping" "$file")
 done
 
 echo ""
 echo "===== MCP Endpoints Check ====="
-MCP_FILE="$CONTROLLERS_DIR/mcp/McpController.java"
+MCP_FILE=$(find "$CONTROLLERS_DIR" -name "McpController.java" | head -1)
 if [ -f "$MCP_FILE" ]; then
   if grep -q "X-MCP-Api-Key" "$MCP_FILE"; then
     echo "  ✅ McpController validates X-MCP-Api-Key"
   else
     echo "  ❌ CRITICAL: McpController does NOT validate X-MCP-Api-Key!"
-    ISSUES=$((ISSUES + 1))
+    count=$(cat "$ISSUES_FILE")
+    echo $((count + 1)) > "$ISSUES_FILE"
   fi
+else
+  echo "  ⚠️  McpController.java not found"
 fi
+
+ISSUES=$(cat "$ISSUES_FILE")
+rm -f "$ISSUES_FILE"
 
 echo ""
 echo "===== Audit Summary ====="
@@ -47,4 +69,4 @@ else
   echo "  ❌ Found $ISSUES security issue(s). Please review the above."
 fi
 
-exit $ISSUES
+exit "$ISSUES"

@@ -30,6 +30,10 @@ Cuando un usuario invoque este prompt, sigue estrictamente estos pasos:
    - **Request Body (JSON):** Mapeo estricto que evite inyección de basura a MongoDB.
    - **Response (JSON):** Respuestas `200 OK`, `400 Bad Request`, `401/403`.
 5. Si un endpoint en el backend no está claramente estructurado o le faltan validaciones (DTOs), sugiere la mejora.
+6. **Inyección de Arquitectura Orientada a Eventos y Tiempo Real (WebSockets):**
+   - Modifica los documentos formales de requerimientos para especificar explícitamente el uso de **WebSockets (ej. STOMP)** para cuatro casos: (1) Edición colaborativa de diagramas de políticas, (2) Notificaciones push al dashboard, (3) Notificaciones push de reasignación de tareas, (4) Indicadores de presencia en Etherpad.
+   - Crea un archivo `api-async.md` documentando los eventos de WebSockets (canales/topics, payloads de emisión/suscripción) usando AsyncAPI.
+   - Restricción de Base de Datos: Deja explícito que el estado efímero del diagrama (cursores, movimientos en tiempo real) va en colecciones separadas con índices TTL (`active_sessions`) o en memoria (Redis/Broker), NUNCA en la colección principal de políticas.
 
 ## Reglas Críticas
 
