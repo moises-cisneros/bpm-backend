@@ -16,7 +16,9 @@ FlowGov es un sistema de **gestión de políticas de negocio** orientado a proce
 
 1. **Diseñar** flujos de trabajo visuales (diagramas de actividades en calles / swimlanes).
 2. **Ejecutar** trámites instanciados desde esas políticas, con motor de workflow que maneja flujos secuenciales, condicionales, paralelos e iterativos.
-3. **Integrar IA** para transcripción de voz, llenado automático de formularios, asignación de políticas, generación de reportes y análisis predictivo.
+3. **Gestión Documental Colaborativa** (Etherpad + AWS S3) e Historial inmutable de auditoría.
+4. **Integrar IA** para transcripción de voz, llenado automático de formularios, asignación de políticas, generación de reportes y análisis predictivo.
+5. **Gestión Organizacional Avanzada**, garantizando integridad histórica mediante *Soft-Deletes* y reasignación masiva de tareas.
 
 ## Actores del Sistema
 
@@ -35,6 +37,7 @@ FlowGov es un sistema de **gestión de políticas de negocio** orientado a proce
 | Spring WebSocket + STOMP | - | Tiempo real (diagrama colaborativo, notificaciones) |
 | Spring Data MongoDB | - | Persistencia de datos |
 | AWS SDK for Java v2 | - | Integración con S3 |
+| Etherpad API Client | - | Consumo HTTP para gestión de sesiones colaborativas |
 | Lombok | - | Reducción de boilerplate |
 | MapStruct | - | Mapping DTO ↔ Domain |
 | JUnit 5 + Mockito | - | Testing |
@@ -70,7 +73,6 @@ bpm-backend
 
 ```properties
 # application.properties
-
 # Spring Data MongoDB
 spring.data.mongodb.uri=${MONGODB_URI}
 

@@ -15,9 +15,9 @@ Este repositorio es el **núcleo transaccional del sistema FlowGov**. Es respons
 |---|---|
 | Autenticación y Autorización | Emisión y validación de JWT; control de acceso por rol (ADMINISTRADOR, FUNCIONARIO, CLIENTE) |
 | Motor de Workflow | Instanciar trámites, calcular nodo activo, ejecutar transiciones (secuencial, condicional, paralelo, iterativo) |
-| Persistencia | Lectura y escritura en MongoDB según el modelo de documentos definido |
-| Gestión Documental | Upload/Download a AWS S3, firma de URLs, indexación de metadata en MongoDB |
-| WebSocket/STOMP | Broadcasting de eventos en tiempo real: cambios de diagrama, notificaciones de actividades |
+| Persistencia | Lectura y escritura en MongoDB según el modelo de documentos definido (Soft Delete, Extended Reference) |
+| Gestión Documental | Upload/Download a AWS S3, Integración API Etherpad y sincronización por Webhook, indexación en MongoDB |
+| WebSocket/STOMP | Broadcasting de eventos en tiempo real: cambios de diagrama, notificaciones de tareas, delegación |
 | Exposición de MCPs | Exponer herramientas (Tools) consumibles por `bpm-ai-service` vía HTTP (MCP over HTTP) |
 
 ---
@@ -252,9 +252,13 @@ bpm-backend/
   "passwordHash": "bcrypt-hash",
   "roles": ["ADMINISTRADOR", "FUNCIONARIO"],
   "departmentIds": ["ObjectId", "ObjectId"],
-  "active": true,
-  "createdAt": "ISODate",
-  "lastLoginAt": "ISODate"
+  "is_active": false,
+  "deactivation_reason": "Transferencia a otra sucursal",
+  "deactivated_at": "ISODate",
+  "audit_metadata": {
+    "created_at": "ISODate",
+    "last_login_at": "ISODate"
+  }
 }
 ```
 
@@ -521,5 +525,9 @@ GET /api/documents/{documentId}/download
 | `ff_document_repository_s3` | DocumentController | Habilita upload/download S3 |
 | `ff_document_permissions_per_node` | AuditLogService, DocumentService | Habilita middleware de permisos documentales |
 | `ff_document_audit_log` | AuditLogService | Habilita escritura de audit logs |
+| `ff_collaborative_document_editing` | DocumentController | Habilita webhook y API cliente de Etherpad |
 | `ff_ai_natural_language_reports` | McpController (execute_mongo_query) | Habilita ejecución de queries generadas por IA |
 | `ff_auth_jwt` | SecurityConfig | Habilita autenticación JWT completa |
+| `ff_user_lifecycle` | UserController | Habilita soft-delete y mutabilidad de ciclo de vida |
+| `ff_task_reassignment` | TaskController | Habilita reasignación masiva de tareas por cese |
+| `ff_client_auto_registration` | AuthController | Habilita endpoint público de registro CLIENTE |

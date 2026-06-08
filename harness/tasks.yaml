@@ -257,6 +257,24 @@ features:
         status: TODO
         owner: backend-team
 
+  - id: ff_collaborative_document_editing
+    name: "Edición Colaborativa de Documentos en Tiempo Real (Etherpad)"
+    epic: "Épica 4"
+    flag: "ff_collaborative_document_editing"
+    tasks:
+      - id: BE-36A
+        description: "Cliente HTTP para API de Etherpad: crear Author, Session, Group y Pad"
+        status: TODO
+        owner: backend-team
+      - id: BE-36B
+        description: "POST /api/webhooks/etherpad - Controlador de Webhook para evento padUpdate"
+        status: TODO
+        owner: backend-team
+      - id: BE-36C
+        description: "Sincronizar contenido final de Etherpad hacia bucket S3 preservando auditoría"
+        status: TODO
+        owner: backend-team
+
   # ============================================================
   # ÉPICA 7: Reportes por Lenguaje Natural
   # ============================================================
@@ -337,44 +355,49 @@ features:
         description: "Anotación @RequiresRole para proteger endpoints por rol"
         status: TODO
         owner: backend-team
+
+  - id: ff_user_lifecycle
+    name: "Gestión Avanzada del Ciclo de Vida del Usuario"
+    epic: "Épica 9"
+    flag: "ff_user_lifecycle"
+    tasks:
       - id: BE-49
-        description: "Agregar ROLE_CLIENTE y seeding en DatabaseSeeder para cliente de pruebas"
+        description: "Refactor UserRepository y User model: agregar is_active, deactivation_reason, audit_metadata"
         status: TODO
         owner: backend-team
--   [ x ]   Q A   e n   b a c k e n d   y   c o r r e c c i � n   d e   e n t i d a d e s  
- 
-  - id: ff_collaborative_document_editing
-    name: "EdiciA3n Colaborativa de Documentos en Tiempo Real"
-    epic: "A%pica 4"
-    flag: "ff_collaborative_document_editing"
-    tasks:
       - id: BE-50
-        description: "EvaluaciA3n e integraciA3n de servicio externo de ediciA3n"
+        description: "API PATCH /api/users/{id}/deactivate - soft-delete con motivo de baja"
+        status: TODO
+        owner: backend-team
+      - id: BE-51
+        description: "Actualizar queries de asignación para excluir (is_active: false)"
         status: TODO
         owner: backend-team
 
-  # ============================================================
-  # A%PICA 5: IA para Llenado de Formularios por Voz
-  # ============================================================
-  - id: ff_ai_voice_form_fill
-    name: "Llenado AutomAtico de Formulario por Voz con NLP"
-    epic: "A%pica 5"
-    flag: "ff_ai_voice_form_fill"
-    tasks:
-      - id: BE-51
-        description: "Microservicio Python: Pipeline STT -> NLP/LLM"
-        status: TODO
-        owner: ai-team
-
-  # ============================================================
-  # A%PICA 6: IA para AsignaciA3n AutomAtica de PolA-tica
-  # ============================================================
-  - id: ff_ai_auto_policy_assignment
-    name: "AutodetecciA3n de PolA-tica de Negocio"
-    epic: "A%pica 6"
-    flag: "ff_ai_auto_policy_assignment"
+  - id: ff_task_reassignment
+    name: "Delegación y Reasignación Masiva"
+    epic: "Épica 9"
+    flag: "ff_task_reassignment"
     tasks:
       - id: BE-52
-        description: "Backend IA: STT -> clasificaciA3n de intenciA3n con LLM"
+        description: "API GET /api/tasks/pending?userId={id} - listar tareas PENDING/IN_PROGRESS de usuario saliente"
         status: TODO
-        owner: ai-team
+        owner: backend-team
+      - id: BE-53
+        description: "API POST /api/tasks/reassign - mutar masivamente assignee_id y notificar por STOMP"
+        status: TODO
+        owner: backend-team
+
+  - id: ff_client_auto_registration
+    name: "Auto-Registro de Clientes"
+    epic: "Épica 9"
+    flag: "ff_client_auto_registration"
+    tasks:
+      - id: BE-54
+        description: "API pública POST /api/auth/register exclusivo para rol CLIENTE"
+        status: TODO
+        owner: backend-team
+      - id: BE-55
+        description: "Validación de email único y hasheo de contraseña"
+        status: TODO
+        owner: backend-team
