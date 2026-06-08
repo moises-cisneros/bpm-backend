@@ -140,7 +140,7 @@ features:
         actor: Funcionario
     tasks:
       - id: BE-19
-        description: "WorkflowEngine: método initProcess(policyId, clientData, startedBy)"
+        description: "WorkflowEngine: méDONE initProcess(policyId, clientData, startedBy)"
         status: DONE
         owner: backend-team
       - id: BE-20
@@ -245,7 +245,7 @@ features:
         status: DONE
         owner: backend-team
       - id: BE-34
-        description: "AuditLogService: método log() llamado en cada operación documental"
+        description: "AuditLogService: méDONE log() llamado en cada operación documental"
         status: DONE
         owner: backend-team
       - id: BE-35
@@ -272,6 +272,30 @@ features:
         owner: backend-team
       - id: BE-36C
         description: "Sincronizar contenido final de Etherpad hacia bucket S3 preservando auditoría"
+        status: DONE
+        owner: backend-team
+
+  - id: ff_customer_360_view
+    name: "Visión 360 del Cliente y sus Trámites Activos"
+    epic: "Épica 4"
+    flag: "ff_customer_360_view"
+    tasks:
+      - id: BE-36D
+        description: "API GET /api/customers - retornar lista agregada de clientes usando el schema base"
+        status: DONE
+        owner: backend-team
+      - id: BE-36E
+        description: "API GET /api/customers/{id}/processes - listar process_instances con proyección ultra-rápida (Extended Reference)"
+        status: DONE
+        owner: backend-team
+
+  - id: ff_sla_visualization
+    name: "Visualización de SLA en Trámites"
+    epic: "Épica 2"
+    flag: "ff_sla_visualization"
+    tasks:
+      - id: BE-36F
+        description: "Asegurar que expected_end_date y due_date se guarden en process_instances al iniciar y avanzar nodos"
         status: DONE
         owner: backend-team
 
@@ -357,16 +381,20 @@ features:
         owner: backend-team
 
   - id: ff_user_lifecycle
-    name: "Gestión Avanzada del Ciclo de Vida del Usuario"
+    name: "Gestión Avanzada del Ciclo de Vida del Funcionario"
     epic: "Épica 9"
     flag: "ff_user_lifecycle"
     tasks:
       - id: BE-49
-        description: "Refactor UserRepository y User model: agregar is_active, deactivation_reason, audit_metadata"
+        description: "Refactor UserRepository y User model: agregar is_active, deactivation_reason, audit_metadata, roles y departments array"
         status: DONE
         owner: backend-team
       - id: BE-50
         description: "API PATCH /api/users/{id}/deactivate - soft-delete con motivo de baja"
+        status: DONE
+        owner: backend-team
+      - id: BE-50A
+        description: "API PUT /api/users/{id} - soportar actualización simultánea de múltiples roles y cambio de departamento"
         status: DONE
         owner: backend-team
       - id: BE-51

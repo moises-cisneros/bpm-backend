@@ -17,7 +17,7 @@ public class UserDTO {
     private String email;
     private String fullName;
     private List<UserRole> roles;
-    private List<String> departmentIds;
+    private List<com.software.bpm_backend.workflow.domain.model.SystemUser.DepartmentRef> departments;
     private boolean isActive;
     private String deactivationReason;
     private Instant deactivatedAt;

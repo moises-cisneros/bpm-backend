@@ -72,8 +72,8 @@ public class AuthServiceExtended {
         List<String> roleNames = user.getRoles().stream().map(Enum::name).toList();
         extraClaims.put("roles", roleNames);
         extraClaims.put("fullName", user.getFullName());
-        if (user.getDepartmentIds() != null && !user.getDepartmentIds().isEmpty()) {
-            extraClaims.put("departmentIds", user.getDepartmentIds());
+        if (user.getDepartments() != null && !user.getDepartments().isEmpty()) {
+            extraClaims.put("departments", user.getDepartments());
         }
         
         String newAccessToken = jwtService.generateToken(user.getEmail(), extraClaims);

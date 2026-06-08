@@ -27,5 +27,6 @@ public interface UserRepository extends MongoRepository<SystemUser, String> {
     List<SystemUser> findAllByIsActiveTrue();
 
     /** BE-51: Para asignaciones por departamento, excluir inactivos. */
-    List<SystemUser> findByDepartmentIdsContainingAndIsActiveTrue(String departmentId);
+    @org.springframework.data.mongodb.repository.Query("{ 'departments.dept_id': ?0, 'is_active': true }")
+    List<SystemUser> findActiveUsersByDepartmentId(String departmentId);
 }

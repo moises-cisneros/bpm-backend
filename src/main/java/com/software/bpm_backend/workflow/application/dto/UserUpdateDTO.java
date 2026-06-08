@@ -10,5 +10,5 @@ public class UserUpdateDTO {
     private String fullName;
     private String password;
     private List<UserRole> roles;
-    private List<String> departmentIds;
+    private List<com.software.bpm_backend.workflow.domain.model.SystemUser.DepartmentRef> departments;
 }

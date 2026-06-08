@@ -15,7 +15,7 @@ Este documento especifica el contrato de la API utilizada por el frontend en Ang
 
 ### `PATCH /api/v1/users/{id}/deactivate`
 
-**Propósito:** Soft-delete de un usuario con motivo obligatorio.
+**Propósito:** Soft-delete de un usuario con motivo obligatorio. Preserva automáticamente el historial de eventos en el sub-documento `lifecycle_events`. Además verifica Feature Flag de ciclo de vida.
 
 - **Seguridad:** JWT (`ROLE_ADMIN`).
 - **Request Body:**
@@ -23,6 +23,26 @@ Este documento especifica el contrato de la API utilizada por el frontend en Ang
   ```json
   {
     "reason": "Transferencia a otra sucursal"
+  }
+  ```
+
+### `PUT /api/v1/users/{id}`
+
+**Propósito:** Soportar actualización simultánea de múltiples roles y cambio de departamento. Verifica Feature Flag de ciclo de vida.
+
+- **Seguridad:** JWT (`ROLE_ADMIN`).
+- **Request Body:**
+
+  ```json
+  {
+    "fullName": "Nombre Actualizado",
+    "roles": ["ROLE_ADMIN", "ROLE_FUNCIONARIO"],
+    "departments": [
+      {
+        "deptId": "uuid-dept",
+        "name": "Soporte"
+      }
+    ]
   }
   ```
 
@@ -88,9 +108,19 @@ Este documento especifica el contrato de la API utilizada por el frontend en Ang
 
 ### `POST /api/v1/policies/{id}/publish`
 
-**Propósito:** Promover política DRAFT a PUBLISHED, generando una nueva versión inmutable.
+**Propósito:** Promover política DRAFT a PUBLISHED, generando una nueva versión inmutable. Además, instancia el primer trámite base calculando la fecha final dinámica mediante los SLAs de la ruta crítica.
 
 - **Seguridad:** JWT (`ROLE_ADMIN`, debe ser el creador de la política).
+- **Request Body:**
+
+  ```json
+  {
+    "slaConfiguration": {
+      "node-uuid-1": 120,
+      "node-uuid-2": 60
+    }
+  }
+  ```
 
 ---
 
@@ -126,7 +156,52 @@ Este documento especifica el contrato de la API utilizada por el frontend en Ang
 
 ---
 
-## 4. Dashboard y Analítica
+## 4. Dashboard, Analítica y Visión 360
+
+### `GET /api/customers`
+
+**Propósito:** Vista gerencial agregada para supervisar clientes registrados y el estado real de sus trámites en vivo (Visión 360).
+
+- **Seguridad:** JWT (`ROLE_ADMIN`).
+- **Response (200 OK):**
+
+  ```json
+  [
+    {
+      "clientId": "648a...",
+      "clientName": "Empresa XYZ",
+      "clientEmail": "contacto@empresa.xyz",
+      "isActive": true,
+      "activeProcesses": [
+        {
+          "processId": "648b...",
+          "policyName": "Licencia Comercial",
+          "status": "ACTIVE",
+          "expectedEndDate": "2026-06-20T10:00:00Z"
+        }
+      ],
+      "completedProcesses": []
+    }
+  ]
+  ```
+
+### `GET /api/customers/{id}/processes`
+
+**Propósito:** Listar de manera ultra-rápida (Extended Reference) los procesos de un cliente específico.
+
+- **Seguridad:** JWT (`ROLE_ADMIN`).
+- **Response (200 OK):**
+
+  ```json
+  [
+    {
+      "processId": "648b...",
+      "policyName": "Licencia Comercial",
+      "status": "ACTIVE",
+      "expectedEndDate": "2026-06-20T10:00:00Z"
+    }
+  ]
+  ```
 
 ### `GET /api/v1/analytics/kpis`
 
@@ -151,7 +226,7 @@ Este documento especifica el contrato de la API utilizada por el frontend en Ang
 
 ### `POST /api/v1/reports/execute`
 
-**Propósito:** Ejecutar reportes en lenguaje natural generados vía IA.
+**Propósito:** Ejecutar reportes en lenguaje natural generados vía IA. Registra la auditoría (tiempo de ejecución, filas, pipeline generado) en la colección `generated_reports`.
 
 - **Seguridad:** JWT (`ROLE_ADMIN`).
 - **Request Body:**

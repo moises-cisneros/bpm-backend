@@ -46,6 +46,7 @@ public class TaskRecord {
     @Field("assigned_at")
     private Instant assignedAt;
 
+    @Field("due_date")
     private Instant deadline;
 
     @Builder.Default

@@ -150,16 +150,20 @@ public class DatabaseSeeder implements ApplicationRunner {
         private void insertUser(String email, String rawPassword, String fullName,
                         List<UserRole> roles, List<String> departmentIds) {
                 if (!userRepository.existsByEmail(email)) {
+                        List<SystemUser.DepartmentRef> deptRefs = departmentIds.stream()
+                                .map(d -> SystemUser.DepartmentRef.builder().deptId(d).name("Unknown").build())
+                                .toList();
+
                         SystemUser user = userRepository.save(
                                         SystemUser.builder()
                                                         .email(email)
                                                         .password(passwordEncoder.encode(rawPassword))
                                                         .fullName(fullName)
                                                         .roles(roles)
-                                                        .departmentIds(departmentIds)
+                                                        .departments(deptRefs)
                                                         .build());
                         log.info("[Seeder] Usuario creado: {} | roles={} | depts={} (id={})",
-                                        email, roles, departmentIds, user.getId());
+                                        email, roles, deptRefs, user.getId());
                 } else {
                         log.debug("[Seeder] Usuario '{}' ya existe, omitiendo.", email);
                 }

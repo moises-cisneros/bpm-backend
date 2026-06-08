@@ -40,11 +40,11 @@ public class SystemUser {
     private List<UserRole> roles;
 
     /**
-     * IDs de los departamentos a los que pertenece el funcionario (ObjectIds de MongoDB).
-     * Vacío para admins (acceso global) y clientes (sin departamento).
+     * Extended Reference Pattern (ADR-009, BE-49)
+     * Referencia a departamentos con su nombre para evitar joins.
      */
-    @Field("departmentIds")
-    private List<String> departmentIds;
+    @Field("departments")
+    private List<DepartmentRef> departments;
 
     /**
      * Flag de Soft Delete (BE-49, ADR-009).
@@ -71,8 +71,8 @@ public class SystemUser {
     /**
      * Metadata de auditoría: creación y último login (BE-49).
      */
-    @Field("audit_metadata")
-    private AuditMetadata auditMetadata;
+    @Field("audit_info")
+    private AuditInfo auditInfo;
 
     @Builder.Default
     @Field("lifecycle_events")
@@ -84,12 +84,23 @@ public class SystemUser {
     @Getter
     @Setter
     @Builder
-    public static class AuditMetadata {
+    public static class AuditInfo {
         @Field("created_at")
         private Instant createdAt;
 
-        @Field("last_login_at")
-        private Instant lastLoginAt;
+        @Field("last_login")
+        private Instant lastLogin;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    public static class DepartmentRef {
+        @Field("dept_id")
+        private String deptId;
+
+        @Field("name")
+        private String name;
     }
 
     @Getter

@@ -68,19 +68,20 @@ public class AuthController {
         List<String> roleNames = user.getRoles().stream().map(Enum::name).toList();
         extraClaims.put("roles", roleNames);
         extraClaims.put("fullName", user.getFullName());
-        if (user.getDepartmentIds() != null && !user.getDepartmentIds().isEmpty()) {
-            extraClaims.put("departmentIds", user.getDepartmentIds());
+        if (user.getDepartments() != null && !user.getDepartments().isEmpty()) {
+            extraClaims.put("departments", user.getDepartments());
         }
 
         String token = jwtService.generateToken(email, extraClaims);
 
         // BE-44: Actualizar last_login_at en audit_metadata
-        if (user.getAuditMetadata() == null) {
-            user.setAuditMetadata(SystemUser.AuditMetadata.builder()
-                    .lastLoginAt(Instant.now())
+        if (user.getAuditInfo() == null) {
+            user.setAuditInfo(SystemUser.AuditInfo.builder()
+                    .createdAt(Instant.now())
+                    .lastLogin(Instant.now())
                     .build());
         } else {
-            user.getAuditMetadata().setLastLoginAt(Instant.now());
+            user.getAuditInfo().setLastLogin(Instant.now());
         }
         userRepository.save(user);
 
@@ -122,9 +123,9 @@ public class AuthController {
                 .password(passwordEncoder.encode(request.getPassword()))
                 .fullName(request.getFullName())
                 .roles(List.of(UserRole.ROLE_CLIENTE))
-                .departmentIds(List.of())
+                .departments(List.of())
                 .isActive(true)
-                .auditMetadata(SystemUser.AuditMetadata.builder()
+                .auditInfo(SystemUser.AuditInfo.builder()
                         .createdAt(Instant.now())
                         .build())
                 .build();

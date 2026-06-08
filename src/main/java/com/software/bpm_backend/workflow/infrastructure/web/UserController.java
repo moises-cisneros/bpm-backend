@@ -67,8 +67,12 @@ public class UserController {
 
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<UserDTO> updateUser(@PathVariable String id,
+    public ResponseEntity<?> updateUser(@PathVariable String id,
                                               @Valid @RequestBody UserUpdateDTO request) {
+        if ("disabled".equalsIgnoreCase(harnessKey)) {
+            return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED)
+                .body("Feature ff_user_lifecycle is disabled");
+        }
         return ResponseEntity.ok(userUseCase.updateUser(id, request));
     }
 
@@ -78,9 +82,13 @@ public class UserController {
      */
     @PatchMapping("/{id}/deactivate")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<UserDTO> deactivateUser(
+    public ResponseEntity<?> deactivateUser(
             @PathVariable String id,
             @Valid @RequestBody DeactivateUserRequest request) {
+        if ("disabled".equalsIgnoreCase(harnessKey)) {
+            return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED)
+                .body("Feature ff_user_lifecycle is disabled");
+        }
         return ResponseEntity.ok(userUseCase.deactivateUser(id, request));
     }
 

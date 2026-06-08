@@ -38,7 +38,7 @@ public class UserUseCase {
 
     /** BE-51: Listar funcionarios activos de un departamento específico (para reasignación). */
     public List<UserDTO> getActiveUsersByDepartment(String departmentId) {
-        return userRepository.findByDepartmentIdsContainingAndIsActiveTrue(departmentId)
+        return userRepository.findActiveUsersByDepartmentId(departmentId)
                 .stream().map(this::toDTO).collect(Collectors.toList());
     }
 
@@ -58,9 +58,9 @@ public class UserUseCase {
                 .password(passwordEncoder.encode(dto.getPassword()))
                 .fullName(dto.getFullName())
                 .roles(dto.getRoles() != null ? dto.getRoles() : List.of())
-                .departmentIds(dto.getDepartmentIds() != null ? dto.getDepartmentIds() : List.of())
+                .departments(dto.getDepartments() != null ? dto.getDepartments() : List.of())
                 .isActive(true)
-                .auditMetadata(SystemUser.AuditMetadata.builder()
+                .auditInfo(SystemUser.AuditInfo.builder()
                         .createdAt(Instant.now())
                         .build())
                 .build();
@@ -87,15 +87,15 @@ public class UserUseCase {
                     .build());
             user.setRoles(dto.getRoles());
         }
-        if (dto.getDepartmentIds() != null && !dto.getDepartmentIds().equals(user.getDepartmentIds())) {
+        if (dto.getDepartments() != null && !dto.getDepartments().equals(user.getDepartments())) {
             user.getLifecycleEvents().add(SystemUser.LifecycleEvent.builder()
                     .eventType("DEPT_TRANSFER")
                     .timestamp(Instant.now())
-                    .previousValue(user.getDepartmentIds() != null ? user.getDepartmentIds().toString() : "[]")
-                    .newValue(dto.getDepartmentIds().toString())
+                    .previousValue(user.getDepartments() != null ? user.getDepartments().toString() : "[]")
+                    .newValue(dto.getDepartments().toString())
                     .performedBy("SYSTEM")
                     .build());
-            user.setDepartmentIds(dto.getDepartmentIds());
+            user.setDepartments(dto.getDepartments());
         }
 
         userRepository.save(user);
@@ -108,7 +108,7 @@ public class UserUseCase {
      * Los trámites e historiales previos del usuario se preservan intactos.
      *
      * @param id     ID del usuario a desactivar
-     * @param reason Motivo de desactivación (obligatorio, ej: "Transferencia", "Cese")
+     * @param request Motivo de desactivación (obligatorio, ej: "Transferencia", "Cese")
      */
     public UserDTO deactivateUser(String id, DeactivateUserRequest request) {
         SystemUser user = userRepository.findById(id)
@@ -167,7 +167,7 @@ public class UserUseCase {
                 .email(user.getEmail())
                 .fullName(user.getFullName())
                 .roles(user.getRoles())
-                .departmentIds(user.getDepartmentIds())
+                .departments(user.getDepartments())
                 .isActive(user.isActive())
                 .deactivationReason(user.getDeactivationReason())
                 .deactivatedAt(user.getDeactivatedAt())

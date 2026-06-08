@@ -71,6 +71,7 @@ public class TramiteService {
                         .build())
                 .status(InstanceStatus.ACTIVE)
                 .startDate(Instant.now())
+                .expectedEndDate(Instant.now().plusSeconds(60L * 60L * 24L * 7L))
                 .taskRecords(new ArrayList<>())
                 .build();
 

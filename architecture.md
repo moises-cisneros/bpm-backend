@@ -119,7 +119,7 @@ bpm-backend/
 | `ProcessInstance` → `taskRecords[]` | **Embeber** | El historial de tareas es exclusivo de esa instancia. |
 | `TaskRecord` → `Policy` | **Referenciar** (`policyId`) | La política puede versionar; la instancia guarda solo el ID. |
 | `Document` → `ProcessInstance` | **Referenciar** (`tramiteId`) | Los documentos son un agregado independiente (S3 + metadata). |
-| `User` → `Department` | **Referenciar** (`departamentos: [ObjectId]`) | Relación muchos-a-muchos; departments son catálogo independiente. |
+| `User` → `Department` | **Extended Reference** (`departments: [{dept_id, name}]`) | Para optimizar el login armando el JWT sin `$lookup` extra. |
 
 ### 3.1 Colección: `policies`
 
@@ -178,16 +178,16 @@ bpm-backend/
   "_id": "ObjectId",
   "policyId": "ObjectId (ref: policies)",
   "policyVersion": 1,
-  "client": {
-    "name": "Juan Pérez",
-    "identifier": "12345678",
-    "contact": "juan@email.com"
+  "customer": {
+    "user_id": "ObjectId(User)",
+    "name": "Juan Pérez"
   },
   "status": "ACTIVE | COMPLETED | CANCELLED | BLOCKED",
   "activeNodeIds": ["uuid-actual"],
   "parallelActiveNodeIds": ["uuid-fork-a", "uuid-fork-b"],
   "startedBy": "ObjectId (ref: users)",
   "createdAt": "ISODate",
+  "expected_end_date": "ISODate",
   "completedAt": "ISODate | null",
   "taskRecords": [
     {
@@ -200,6 +200,7 @@ bpm-backend/
       "audioOriginalUrl": "s3://bucket/key | null",
       "notes": "Texto libre",
       "startedAt": "ISODate | null",
+      "due_date": "ISODate",
       "completedAt": "ISODate | null"
     }
   ]
@@ -251,7 +252,12 @@ bpm-backend/
   "email": "carlos@empresa.com",
   "passwordHash": "bcrypt-hash",
   "roles": ["ADMINISTRADOR", "FUNCIONARIO"],
-  "departmentIds": ["ObjectId", "ObjectId"],
+  "departments": [
+    {
+      "dept_id": "ObjectId(Department)",
+      "name": "Departamento Técnico"
+    }
+  ],
   "is_active": false,
   "deactivation_reason": "Transferencia a otra sucursal",
   "deactivated_at": "ISODate",

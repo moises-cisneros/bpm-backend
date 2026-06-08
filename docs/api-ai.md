@@ -92,7 +92,7 @@ El AI Service puede invocar herramientas estructuradas de MCP en el backend para
 
 #### D. `execute_mongo_query`
 
-- **Propósito:** Ejecutar reportes basados en lenguaje natural traducidos a Aggregation Pipelines (Solo lectura).
+- **Propósito:** Ejecutar reportes basados en lenguaje natural traducidos a Aggregation Pipelines (Solo lectura). Registra la ejecución en `generated_reports`.
 - **Payload (`params`):**
 
   ```json

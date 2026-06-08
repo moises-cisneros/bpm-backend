@@ -47,6 +47,9 @@ public class ProcessInstance {
     @Field("start_date")
     private Instant startDate;
 
+    @Field("expected_end_date")
+    private Instant expectedEndDate;
+
     @Field("end_date")
     private Instant endDate;
 

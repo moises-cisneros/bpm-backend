@@ -127,11 +127,11 @@ public class DepartmentManagementService {
         // Verificar que el departamento existe
         getById(departmentId);
 
-        if (user.getDepartmentIds() == null) {
-            user.setDepartmentIds(new java.util.ArrayList<>());
+        if (user.getDepartments() == null) {
+            user.setDepartments(new java.util.ArrayList<>());
         }
-        if (!user.getDepartmentIds().contains(departmentId)) {
-            user.getDepartmentIds().add(departmentId);
+        if (!user.getDepartments().stream().anyMatch(d -> d.getDeptId().equals(departmentId))) {
+            user.getDepartments().add(com.software.bpm_backend.workflow.domain.model.SystemUser.DepartmentRef.builder().deptId(departmentId).name("Unknown").build());
         }
         SystemUser saved = userRepository.save(user);
         log.info("[DEPT ASSIGN] Usuario '{}' asignado a departamento '{}'.", userId, departmentId);

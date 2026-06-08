@@ -18,7 +18,8 @@ FlowGov es un sistema de **gestión de políticas de negocio** orientado a proce
 2. **Ejecutar** trámites instanciados desde esas políticas, con motor de workflow que maneja flujos secuenciales, condicionales, paralelos e iterativos.
 3. **Gestión Documental Colaborativa** (Etherpad + AWS S3) e Historial inmutable de auditoría.
 4. **Integrar IA** para transcripción de voz, llenado automático de formularios, asignación de políticas, generación de reportes y análisis predictivo.
-5. **Gestión Organizacional Avanzada**, garantizando integridad histórica mediante *Soft-Deletes* y reasignación masiva de tareas.
+5. **Gestión Organizacional Avanzada**, garantizando integridad histórica mediante *Soft-Deletes*, múltiples roles y reasignación masiva de tareas.
+6. **Visión 360 del Cliente (Master View)**, proporcionando lectura analítica ultra-rápida de clientes y el estado en vivo de sus trámites y SLAs mediante proyecciones optimizadas.
 
 ## Actores del Sistema
 
