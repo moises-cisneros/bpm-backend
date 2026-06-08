@@ -145,6 +145,12 @@ public ResponseEntity<?> createPolicy(...) {
 }
 ```
 
+### 11. Habilidades y Subagentes Disponibles (Skills)
+
+Este repositorio contiene prompts especializados que actúan como "subagentes". Cuando el usuario te pida ejecutar una tarea específica relacionada con estos, debes cargar el archivo correspondiente y seguir sus instrucciones al pie de la letra:
+
+- **Generación de Contratos API-First:** Si se requiere documentar o validar endpoints para los consumidores frontend/mobile/IA, carga y usa la skill ubicada en `.github/copilot/prompts/generate_api_docs_swagger.md`. Sigue sus lineamientos para generar `api-web.md`, `api-mobile.md` y `api-ai.md` basándote en la implementación actual del código.
+
 ---
 
 ## 🚫 Restricciones Absolutas
