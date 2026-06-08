@@ -139,17 +139,11 @@ public class PolicyManagementService {
         }
 
         Instant now = Instant.now();
-        Instant expiresAt = request.getExpiresAt();
-        if (!expiresAt.isAfter(now)) {
-            throw new IllegalArgumentException("expiresAt debe ser una fecha futura en UTC.");
-        }
-
         Map<String, Integer> slaConfiguration = normalizeSlaConfiguration(request.getSlaConfiguration(), policy);
-        validateCriticalPathDuration(policy, now, expiresAt, slaConfiguration);
 
         policy.setStatus(PolicyStatus.PUBLISHED);
         policyRepository.save(policy);
-        createInitialProcessInstance(policy, now, expiresAt, slaConfiguration);
+        createInitialProcessInstance(policy, now, slaConfiguration);
 
         return PolicyPublishResponse.builder()
                 .id(policy.getId())
@@ -259,10 +253,7 @@ public class PolicyManagementService {
         return normalized;
     }
 
-    private void validateCriticalPathDuration(Policy policy,
-                                              Instant publishedAt,
-                                              Instant expiresAt,
-                                              Map<String, Integer> slaConfiguration) {
+    private long calculateCriticalPathMinutes(Policy policy, Map<String, Integer> slaConfiguration) {
         Map<String, List<String>> adjacency = new HashMap<>();
         for (var edge : policy.getEdges()) {
             adjacency.computeIfAbsent(edge.getSourceNodeId(), ignored -> new ArrayList<>())
@@ -282,12 +273,7 @@ public class PolicyManagementService {
             }
         }
 
-        long criticalPathMinutes = dfsLongestPathMinutes(startNodeId, adjacency, nodesById, slaConfiguration, new HashSet<>());
-        long availableMinutes = Math.max(0, (expiresAt.toEpochMilli() - publishedAt.toEpochMilli()) / 60000);
-        if (criticalPathMinutes > availableMinutes) {
-            throw new IllegalArgumentException(
-                    "La ruta crítica (" + criticalPathMinutes + " min) excede expiresAt global (" + availableMinutes + " min).");
-        }
+        return dfsLongestPathMinutes(startNodeId, adjacency, nodesById, slaConfiguration, new HashSet<>());
     }
 
     private long dfsLongestPathMinutes(String nodeId,
@@ -316,7 +302,6 @@ public class PolicyManagementService {
 
     private void createInitialProcessInstance(Policy policy,
                                               Instant publishedAt,
-                                              Instant expiresAt,
                                               Map<String, Integer> slaConfiguration) {
         String startNodeId = policy.getNodes().stream()
                 .filter(node -> node != null && node.getType() == NodeType.START)
@@ -387,6 +372,9 @@ public class PolicyManagementService {
                             + policy.getId() + "', actionNodes=" + actionNodes);
         }
 
+        long criticalPathMinutes = calculateCriticalPathMinutes(policy, slaConfiguration);
+        Instant expectedEndDate = publishedAt.plusSeconds(criticalPathMinutes * 60L);
+
         ProcessInstance instance = ProcessInstance.builder()
                 .policy(ProcessInstance.PolicyRef.builder()
                         .policyId(policy.getId())
@@ -398,7 +386,7 @@ public class PolicyManagementService {
                         .build())
                 .status(InstanceStatus.ACTIVE)
                 .startDate(publishedAt)
-                .endDate(expiresAt)
+                .endDate(expectedEndDate)
                 .taskRecords(initialTasks)
                 .build();
         processInstanceRepository.save(instance);

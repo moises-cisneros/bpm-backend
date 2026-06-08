@@ -77,8 +77,26 @@ public class UserUseCase {
         if (dto.getPassword() != null && !dto.getPassword().isBlank()) {
             user.setPassword(passwordEncoder.encode(dto.getPassword()));
         }
-        if (dto.getRoles() != null) user.setRoles(dto.getRoles());
-        if (dto.getDepartmentIds() != null) user.setDepartmentIds(dto.getDepartmentIds());
+        if (dto.getRoles() != null && !dto.getRoles().equals(user.getRoles())) {
+            user.getLifecycleEvents().add(SystemUser.LifecycleEvent.builder()
+                    .eventType("ROLE_CHANGE")
+                    .timestamp(Instant.now())
+                    .previousValue(user.getRoles() != null ? user.getRoles().toString() : "[]")
+                    .newValue(dto.getRoles().toString())
+                    .performedBy("SYSTEM")
+                    .build());
+            user.setRoles(dto.getRoles());
+        }
+        if (dto.getDepartmentIds() != null && !dto.getDepartmentIds().equals(user.getDepartmentIds())) {
+            user.getLifecycleEvents().add(SystemUser.LifecycleEvent.builder()
+                    .eventType("DEPT_TRANSFER")
+                    .timestamp(Instant.now())
+                    .previousValue(user.getDepartmentIds() != null ? user.getDepartmentIds().toString() : "[]")
+                    .newValue(dto.getDepartmentIds().toString())
+                    .performedBy("SYSTEM")
+                    .build());
+            user.setDepartmentIds(dto.getDepartmentIds());
+        }
 
         userRepository.save(user);
         return toDTO(user);
@@ -100,6 +118,14 @@ public class UserUseCase {
             throw new IllegalArgumentException("El usuario con ID " + id + " ya se encuentra desactivado.");
         }
 
+        user.getLifecycleEvents().add(SystemUser.LifecycleEvent.builder()
+                .eventType("DEACTIVATION")
+                .timestamp(Instant.now())
+                .previousValue("ACTIVE")
+                .newValue("INACTIVE: " + request.getReason())
+                .performedBy("SYSTEM")
+                .build());
+
         user.setActive(false);
         user.setDeactivationReason(request.getReason());
         user.setDeactivatedAt(Instant.now());
@@ -118,6 +144,14 @@ public class UserUseCase {
         if (user.isActive()) {
             throw new IllegalArgumentException("El usuario con ID " + id + " ya está activo.");
         }
+
+        user.getLifecycleEvents().add(SystemUser.LifecycleEvent.builder()
+                .eventType("ACTIVATION")
+                .timestamp(Instant.now())
+                .previousValue("INACTIVE: " + user.getDeactivationReason())
+                .newValue("ACTIVE")
+                .performedBy("SYSTEM")
+                .build());
 
         user.setActive(true);
         user.setDeactivationReason(null);

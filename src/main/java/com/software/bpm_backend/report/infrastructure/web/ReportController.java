@@ -10,6 +10,10 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import com.software.bpm_backend.report.domain.model.GeneratedReport;
+import com.software.bpm_backend.report.infrastructure.persistence.GeneratedReportRepository;
+
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -34,6 +38,7 @@ import java.util.Map;
 public class ReportController {
 
     private final McpToolService mcpToolService;
+    private final GeneratedReportRepository generatedReportRepository;
 
     /**
      * Ejecuta una query de aggregation MongoDB generada por IA (BE-39).
@@ -61,9 +66,27 @@ public class ReportController {
                         ? request.getCollection() : "process_instances",
                 "pipeline", request.getPipeline() != null ? request.getPipeline() : List.of());
 
+        long startTime = System.currentTimeMillis();
+
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> results =
                 (List<Map<String, Object>>) mcpToolService.execute("execute_mongo_query", params);
+
+        long executionTimeMs = System.currentTimeMillis() - startTime;
+
+        GeneratedReport reportLog = GeneratedReport.builder()
+                .userId(userDetails.getUsername()) // Guardamos el email o ID usado como principal
+                .queryNatural(request.getNaturalLanguageQuery())
+                .queryGenerated(GeneratedReport.QueryGenerated.builder()
+                        .pipeline(request.getPipeline())
+                        .build())
+                .createdAt(Instant.now())
+                .resultSummary(GeneratedReport.ResultSummary.builder()
+                        .totalRows(results != null ? results.size() : 0)
+                        .executionTimeMs(executionTimeMs)
+                        .build())
+                .build();
+        generatedReportRepository.save(reportLog);
 
         return ResponseEntity.ok(results);
     }

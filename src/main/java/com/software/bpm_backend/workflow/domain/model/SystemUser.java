@@ -8,6 +8,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -73,6 +74,10 @@ public class SystemUser {
     @Field("audit_metadata")
     private AuditMetadata auditMetadata;
 
+    @Builder.Default
+    @Field("lifecycle_events")
+    private List<LifecycleEvent> lifecycleEvents = new ArrayList<>();
+
     /**
      * Sub-documento de metadata de auditoría embebido en users.
      */
@@ -85,5 +90,25 @@ public class SystemUser {
 
         @Field("last_login_at")
         private Instant lastLoginAt;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    public static class LifecycleEvent {
+        @Field("event_type")
+        private String eventType; // ROLE_CHANGE, DEPT_TRANSFER, DEACTIVATION, ACTIVATION
+
+        @Field("timestamp")
+        private Instant timestamp;
+
+        @Field("previous_value")
+        private String previousValue;
+
+        @Field("new_value")
+        private String newValue;
+
+        @Field("performed_by")
+        private String performedBy;
     }
 }
