@@ -2,23 +2,25 @@
 
 **Proyecto:** FlowGov — Motor de Políticas de Negocio con IA  
 **Repositorio:** `bpm-backend`  
-**Stack:** Java 17 · Spring Boot 3.x · Spring Security · Spring WebSocket · MongoDB · AWS S3  
+**Stack:** Java 17 · Spring Boot 3.x · Spring Security · Spring WebSocket (STOMP) · MongoDB · AWS S3 · OnlyOffice Document Server (Webhook)  
 **Versión:** 2.0 (Ciclo 1 + Ciclo 2)
 
 ---
 
 ## 1. Responsabilidades del Repositorio
 
-Este repositorio es el **núcleo transaccional del sistema FlowGov**. Es responsable de:
+Este repositorio es el **núcleo transaccional del sistema FlowGov**. Es el único servicio con escritura directa a MongoDB y a AWS S3.
 
 | Responsabilidad | Descripción |
 |---|---|
 | Autenticación y Autorización | Emisión y validación de JWT; control de acceso por rol (ADMINISTRADOR, FUNCIONARIO, CLIENTE) |
 | Motor de Workflow | Instanciar trámites, calcular nodo activo, ejecutar transiciones (secuencial, condicional, paralelo, iterativo) |
-| Persistencia | Lectura y escritura en MongoDB según el modelo de documentos definido (Soft Delete, Extended Reference) |
-| Gestión Documental | Upload/Download a AWS S3, Integración API Etherpad y sincronización por Webhook, indexación en MongoDB |
-| WebSocket/STOMP | Broadcasting de eventos en tiempo real: cambios de diagrama, notificaciones de tareas, delegación |
-| Exposición de MCPs | Exponer herramientas (Tools) consumibles por `bpm-ai-service` vía HTTP (MCP over HTTP) |
+| Persistencia | Lectura y escritura en MongoDB según el modelo de documentos definido (Soft Delete, Extended Reference, Document Versioning) |
+| Gestión Documental S3 | Upload/Download multipart a AWS S3; generación de URLs presignadas; indexación de metadatos en MongoDB |
+| OnlyOffice — Token Builder | Generar el payload JWT firmado que OnlyOffice Document Server (puerto 9005 en Docker) necesita para cargar un documento, configurado vía `.env` usando `generate_jwt_secret.py` |
+| OnlyOffice — Callback Webhook | Recibir el POST de OnlyOffice al cerrar la sesión mediante patrón Fire-and-Forget (respuesta síncrona `{"error": 0}`) y procesar en hilo asíncrono secundario la descarga y override en S3 |
+| WebSocket / STOMP | Broadcasting de eventos en tiempo real: colaboración de diagramas, notificaciones de tareas, presencia de usuarios, reasignación |
+| Exposición de MCPs | Exponer herramientas (Tools) consumibles por `bpm-ai-service` vía HTTP con API Key interna, incluyendo operaciones de diseño asistido por voz (`apply_diagram_operation`) |
 
 ---
 
@@ -26,23 +28,25 @@ Este repositorio es el **núcleo transaccional del sistema FlowGov**. Es respons
 
 ```
 bpm-backend/
-├── src/main/java/com/flowgov/
+├── src/main/java/com/software/bpm_backend/
 │   ├── BpmBackendApplication.java
 │   │
 │   ├── config/
-│   │   ├── SecurityConfig.java          # Spring Security + JWT Filter
+│   │   ├── SecurityConfig.java          # Spring Security + JWT Filter chain
 │   │   ├── WebSocketConfig.java         # STOMP/SockJS endpoint config
 │   │   ├── MongoConfig.java             # MongoDB template + converters
-│   │   ├── S3Config.java                # AWS S3 client bean
+│   │   ├── S3Config.java                # AWS S3 client bean (SDK v2)
+│   │   ├── OnlyOfficeConfig.java        # JWT secret para OnlyOffice Document Server
+│   │   ├── AsyncConfig.java             # Configuración de hilos asíncronos (@EnableAsync)
 │   │   └── McpServerConfig.java         # Configuración MCP Tool registry
 │   │
-│   ├── domain/                          # Entidades de dominio (POJOs)
+│   ├── domain/                          # Entidades de dominio (POJOs / Records)
 │   │   ├── Policy.java
-│   │   ├── PolicyNode.java
+│   │   ├── PolicyNode.java              # Contiene documentPermission (NONE|VIEW_ONLY|VIEW_EDIT|FULL_ACCESS)
 │   │   ├── PolicyEdge.java
 │   │   ├── ProcessInstance.java
 │   │   ├── TaskRecord.java
-│   │   ├── Document.java
+│   │   ├── Document.java                # Metadatos del doc en MongoDB; binario en S3
 │   │   ├── DocumentAuditLog.java
 │   │   ├── User.java
 │   │   ├── Department.java
@@ -57,54 +61,57 @@ bpm-backend/
 │   │   ├── UserRepository.java
 │   │   └── DepartmentRepository.java
 │   │
-│   ├── service/                         # Lógica de negocio
+│   ├── service/
 │   │   ├── auth/
 │   │   │   ├── AuthService.java         # Login, refresh token
-│   │   │   └── JwtService.java          # Generar/validar JWT
+│   │   │   └── JwtService.java          # Generar/validar JWT de usuarios
 │   │   ├── workflow/
-│   │   │   ├── WorkflowEngine.java      # Motor de transiciones
+│   │   │   ├── WorkflowEngine.java      # Motor de transiciones (secuencial, condicional, paralelo, iterativo)
 │   │   │   └── TramiteService.java      # Instanciar/gestionar trámites
 │   │   ├── document/
-│   │   │   ├── DocumentService.java     # Upload S3, URLs firmadas
-│   │   │   └── AuditLogService.java     # Escritura inmutable de logs
+│   │   │   ├── DocumentService.java     # Upload S3, URLs presignadas, indexación MongoDB
+│   │   │   ├── AuditLogService.java     # Escritura inmutable de logs (append-only)
+│   │   │   └── OnlyOfficeService.java   # Token Builder JWT + Callback asíncrono de sincronización a S3
 │   │   ├── policy/
-│   │   │   └── PolicyService.java       # CRUD políticas
+│   │   │   └── PolicyService.java       # CRUD y publicación de políticas
 │   │   ├── department/
 │   │   │   └── DepartmentService.java
 │   │   └── mcp/
-│   │       └── McpToolService.java      # Herramientas expuestas a la IA
+│   │       └── McpToolService.java      # Herramientas expuestas al AI Service
 │   │
-│   ├── controller/                      # REST Controllers
+│   ├── controller/
 │   │   ├── AuthController.java
 │   │   ├── PolicyController.java
 │   │   ├── ProcessController.java
 │   │   ├── TaskController.java
 │   │   ├── DocumentController.java
+│   │   ├── OnlyOfficeController.java    # /api/onlyoffice/config + /api/documents/callback
 │   │   ├── DepartmentController.java
-│   │   ├── ReportController.java
+│   │   ├── ReportController.java        # Restringido @PreAuthorize("hasRole('ADMINISTRADOR')")
 │   │   └── mcp/
-│   │       └── McpController.java       # Endpoints MCP para el AI service
+│   │       └── McpController.java       # Endpoints MCP para el AI Service
 │   │
 │   ├── websocket/
-│   │   ├── DiagramEventHandler.java     # Manejo de eventos de diagrama
-│   │   ├── NotificationService.java     # Push de notificaciones a funcionarios
+│   │   ├── DiagramEventHandler.java     # Manejo de eventos de diagrama (STOMP)
+│   │   ├── NotificationService.java     # Push de notificaciones STOMP a funcionarios
 │   │   └── dto/
 │   │       ├── DiagramEvent.java
 │   │       └── ActivityNotification.java
 │   │
 │   └── security/
-│       ├── JwtAuthFilter.java           # Filtro HTTP para validar JWT
+│       ├── JwtAuthFilter.java           # Filtro HTTP para validar JWT de usuarios
 │       ├── RoleGuard.java               # Anotación @RequiresRole
 │       └── UserPrincipal.java
 │
 ├── src/main/resources/
-│   ├── application.yml
-│   └── application-prod.yml
+│   ├── application.properties           # Reemplaza strictamente a .yml. Contiene JWT y settings core.
+│   └── application-prod.properties      # Configuración de producción.
 │
 └── src/test/
-    └── java/com/flowgov/
+    └── java/com/software/bpm_backend/
         ├── workflow/WorkflowEngineTest.java
-        └── document/DocumentServiceTest.java
+        ├── document/DocumentServiceTest.java
+        └── onlyoffice/OnlyOfficeServiceTest.java
 ```
 
 ---
@@ -116,10 +123,9 @@ bpm-backend/
 | Relación | Estrategia | Motivo |
 |---|---|---|
 | `Policy` → `nodes[]` / `edges[]` | **Embeber** | El grafo se lee y escribe siempre completo. Evita N+1 queries. |
-| `ProcessInstance` → `taskRecords[]` | **Embeber** | El historial de tareas es exclusivo de esa instancia. |
-| `TaskRecord` → `Policy` | **Referenciar** (`policyId`) | La política puede versionar; la instancia guarda solo el ID. |
-| `Document` → `ProcessInstance` | **Referenciar** (`tramiteId`) | Los documentos son un agregado independiente (S3 + metadata). |
-| `User` → `Department` | **Extended Reference** (`departments: [{dept_id, name}]`) | Para optimizar el login armando el JWT sin `$lookup` extra. |
+| `ProcessInstance` → `taskRecords[]` | **Embeber** | Atomicidad ACID: completar tarea y avanzar nodo en un único update. |
+| `Document` → `ProcessInstance` | **Referenciar** | Los documentos son un agregado independiente (S3 + metadata). |
+| `User` → `Department` | **Extended Reference** (`departments: [{departmentId, name}]`) | Optimiza el login armando el JWT sin `$lookup` adicional. |
 
 ### 3.1 Colección: `policies`
 
@@ -129,8 +135,11 @@ bpm-backend/
   "name": "Instalar Medidor",
   "description": "Proceso completo para instalación de nuevo medidor eléctrico.",
   "status": "DRAFT | PUBLISHED | ARCHIVED",
-  "hostAdminId": "ObjectId (ref: users)",
   "version": 1,
+  "ai_metadata": {
+    "intent_keywords": ["medidor", "instalación", "luz"],
+    "complexity_score": 5
+  },
   "createdAt": "ISODate",
   "updatedAt": "ISODate",
   "nodes": [
@@ -169,7 +178,7 @@ bpm-backend/
 }
 ```
 
-> **Regla crítica de versionado:** Un documento `PUBLISHED` es **inmutable**. Cualquier edición genera un nuevo documento con `version: N+1` y `status: DRAFT`. Solo el `hostAdminId` puede promover `DRAFT → PUBLISHED`.
+> **Regla crítica de versionado (Document Versioning Pattern):** Un documento `PUBLISHED` es **inmutable**. Cualquier edición genera un nuevo documento con `version: N+1` y `status: DRAFT`. Los trámites en ejecución referencian una versión fija y no son afectados por versiones nuevas. **Prohibido el uso de campos de caducidad (`valid_until`, `expiration_date`) en políticas.**
 
 ### 3.2 Colección: `process_instances`
 
@@ -178,6 +187,7 @@ bpm-backend/
   "_id": "ObjectId",
   "policyId": "ObjectId (ref: policies)",
   "policyVersion": 1,
+  "policyName": "Instalar Medidor (Extended Reference)",
   "customer": {
     "user_id": "ObjectId(User)",
     "name": "Juan Pérez"
@@ -216,15 +226,18 @@ bpm-backend/
   "_id": "ObjectId",
   "processInstanceId": "ObjectId (ref: process_instances)",
   "name": "informe_tecnico.pdf",
-  "mimeType": "application/pdf",
+  "mimeType": "application/pdf | application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "s3Key": "tramites/{processId}/{uuid}/informe_tecnico.pdf",
   "s3Bucket": "flowgov-documents-prod",
   "uploadedBy": "ObjectId (ref: users)",
   "uploadedAt": "ISODate",
-  "version": 1,
-  "nodeId": "uuid-nodo-origen"
+  "current_version": 1,
+  "nodeId": "uuid-nodo-origen",
+  "isEditableByOnlyOffice": true
 }
 ```
+
+> El campo `isEditableByOnlyOffice` indica si el documento es `.docx` o `.pdf` y puede ser abierto en el visor colaborativo de OnlyOffice. El binario siempre reside en S3; MongoDB solo almacena metadatos.
 
 ### 3.4 Colección: `document_audit_logs` (Solo escritura — inmutable)
 
@@ -233,15 +246,19 @@ bpm-backend/
   "_id": "ObjectId",
   "documentId": "ObjectId (ref: documents)",
   "processInstanceId": "ObjectId",
-  "userId": "ObjectId (ref: users)",
-  "action": "VIEW | UPLOAD | MODIFY | DELETE",
+  "action": "VIEW | UPLOAD | MODIFY | DELETE | ONLYOFFICE_SAVE",
+  "performed_by": {
+    "user_id": "ObjectId (ref: users)",
+    "role": "FUNCIONARIO",
+    "name": "María Gómez"
+  },
   "nodeId": "uuid-nodo",
   "timestamp": "ISODate",
-  "ipOrigin": "192.168.1.1"
+  "ip_origin": "192.168.1.1"
 }
 ```
 
-> **Sin índices TTL. Sin operaciones UPDATE ni DELETE sobre esta colección.** Se garantiza inmutabilidad con roles MongoDB (readWrite solo sobre la colección pero sin acceso a `deleteOne/updateOne`).
+> **Sin índices TTL. Sin operaciones UPDATE ni DELETE sobre esta colección.** La acción `ONLYOFFICE_SAVE` se registra cuando el Webhook de OnlyOffice dispara la sobreescritura en S3.
 
 ### 3.5 Colección: `users`
 
@@ -251,19 +268,16 @@ bpm-backend/
   "name": "Carlos Rodríguez",
   "email": "carlos@empresa.com",
   "passwordHash": "bcrypt-hash",
-  "roles": ["ADMINISTRADOR", "FUNCIONARIO"],
+  "roles": ["ADMINISTRADOR", "FUNCIONARIO", "CLIENTE"],
   "departments": [
-    {
-      "dept_id": "ObjectId(Department)",
-      "name": "Departamento Técnico"
-    }
+    { "departmentId": "ObjectId(Department)", "name": "Departamento Técnico" }
   ],
-  "is_active": false,
-  "deactivation_reason": "Transferencia a otra sucursal",
-  "deactivated_at": "ISODate",
-  "audit_metadata": {
+  "is_active": true,
+  "deactivation_reason": null,
+  "deactivated_at": null,
+  "audit_info": {
     "created_at": "ISODate",
-    "last_login_at": "ISODate"
+    "last_login": "ISODate"
   }
 }
 ```
@@ -274,36 +288,36 @@ bpm-backend/
 {
   "_id": "ObjectId",
   "name": "Departamento Técnico",
-  "description": "Equipo de ingenieros de campo",
-  "active": true
+  "code": "TEC-01",
+  "is_active": true
 }
 ```
 
-### 3.7 Colección: `generated_reports`
+### 3.7 Colección: `active_sessions` (Estado efímero — WebSocket)
 
 ```json
 {
   "_id": "ObjectId",
-  "userId": "ObjectId (ref: users)",
-  "queryNatural": "Trámites del Dep. Técnico en mayo",
-  "queryGenerated": { "pipeline": [] },
-  "createdAt": "ISODate",
-  "resultSummary": { "totalRows": 42, "executionTimeMs": 120 }
+  "resource_type": "POLICY_DIAGRAM",
+  "resource_id": "ObjectId(Policy)",
+  "active_users": [
+    {
+      "user_id": "ObjectId(User)",
+      "name": "María Gómez",
+      "color": "#FF6C37",
+      "cursor_position": { "x": 120, "y": 450 },
+      "last_ping": "ISODate"
+    }
+  ],
+  "expires_at": "ISODate"
 }
 ```
 
-### 3.8 Colección: `ml_predictions`
+> **Patrón TTL:** Se aplica índice en `expires_at` para limpieza automática. Las transmisiones de cursores de altísima frecuencia van directamente por la capa STOMP en memoria. Esta colección es solo una captura de "quién está en la sala".
 
-```json
-{
-  "_id": "ObjectId",
-  "processInstanceId": "ObjectId (ref: process_instances)",
-  "type": "DELAY_RISK | PRIORITY_RECOMMENDATION | ANOMALY",
-  "value": { "score": 0.87, "level": "HIGH", "description": "Nodo bloqueado +48h" },
-  "generatedAt": "ISODate",
-  "validUntil": "ISODate"
-}
-```
+### 3.8 Colecciones: `generated_reports` y `ml_predictions`
+
+Ver `database.md` en la raíz del proyecto para los schemas completos. Se emplea patrón Extended Reference para almacenar los resultados asíncronos de TensorFlow procedentes de `bpm-ai-service`.
 
 ---
 
@@ -325,8 +339,11 @@ db.document_audit_logs.createIndex({ "documentId": 1, "timestamp": -1 });
 // users: login por email
 db.users.createIndex({ "email": 1 }, { unique: true });
 
+// active_sessions: limpieza automática TTL
+db.active_sessions.createIndex({ "expires_at": 1 }, { expireAfterSeconds: 0 });
+
 // ml_predictions: predicciones vigentes por trámite
-db.ml_predictions.createIndex({ "processInstanceId": 1, "type": 1, "validUntil": 1 });
+db.ml_predictions.createIndex({ "process_instance_id": 1, "type": 1, "generated_at": -1 });
 ```
 
 ---
@@ -341,23 +358,24 @@ db.ml_predictions.createIndex({ "processInstanceId": 1, "type": 1, "validUntil":
 | `/topic/policy/{policyId}` | STOMP Subscribe | Eventos de diagrama colaborativo |
 | `/topic/tasks/{userId}` | STOMP Subscribe | Notificaciones de nuevas actividades |
 | `/topic/process/{processId}` | STOMP Subscribe | Actualizaciones de estado de trámite |
+| `/topic/presence/{resourceId}` | STOMP Subscribe | Indicadores de presencia de usuarios |
 | `/app/diagram/{policyId}` | STOMP Send | Enviar evento de cambio de diagrama |
 
 ### Flujo de Evento de Diagrama Colaborativo
 
 ```
-Admin A (Angular)
+Admin A (Angular / rx-stomp)
     │  SEND /app/diagram/{policyId}
     │  { eventType: "NODE_MOVED", nodeId: "uuid", x: 100, y: 200 }
     ▼
-DiagramEventHandler.java
+DiagramEventHandler.java (@MessageMapping)
     │  Persiste cambio en MongoDB (PolicyRepository)
     │  Emite evento a todos los suscriptores del topic
     ▼
 SimpMessagingTemplate.convertAndSend("/topic/policy/{policyId}", event)
     │
     ▼
-Admin B (Angular) — recibe delta, actualiza GoJS sin reload
+Admin B (Angular / rx-stomp) — recibe delta, actualiza GoJS sin reload
 ```
 
 ### Flujo de Notificación de Actividad
@@ -370,104 +388,145 @@ WorkflowEngine.java (completa transición de nodo)
 NotificationService.java
     │  SimpMessagingTemplate.convertAndSend("/topic/tasks/{userId}", notification)
     ▼
-Funcionario (Angular / Flutter) — recibe notificación sin recargar
+Funcionario (Angular / rx-stomp) — recibe notificación sin recargar
+```
+
+> **Nota sobre IA (Feature 5.1):** Las interacciones con el Asistente IA Unificado (`/api/ai/assistant`) son puramente HTTP y no emplean WebSocket.
+
+---
+
+## 6. Flujo de Integración OnlyOffice Docs (Docker puerto 9005)
+
+### Análisis del Requerimiento y Patrón de Acceso NoSQL
+
+Para la edición colaborativa en OnlyOffice, se requiere inmediatez en el guardado. OnlyOffice llama al webhook repetidas veces. Por ello, delegamos el tráfico pesado de descarga y upload a un hilo secundario asíncrono para liberar el hilo principal del Tomcat en milisegundos, usando `session_key` para control de concurrencia.
+
+### Descripción General
+
+OnlyOffice no almacena documentos permanentemente. El ciclo completo es:
+
+1. Angular carga el script de la API JavaScript de OnlyOffice desde el Document Server local (Docker, puerto `9005`).
+2. Angular solicita a Spring Boot la configuración de la sesión de edición.
+3. Spring Boot genera un **payload JWT firmado** usando un secreto generado dinámicamente (`generate_jwt_secret.py` inyectado vía `.env` a `application.properties`). Este payload incluye la URL presignada de S3.
+4. OnlyOffice Document Server descarga el archivo de S3 usando la URL firmada.
+5. Los usuarios editan el documento en tiempo real.
+6. Al cerrar la sesión, OnlyOffice dispara un **Webhook (Callback) POST** hacia `/api/documents/callback`.
+7. **Patrón Fire-and-Forget**: Spring Boot responde instantáneamente `{ "error": 0 }` al Webhook.
+8. En un **hilo secundario asíncrono** (`@Async`), Spring Boot descarga el archivo modificado y ejecuta un **overwrite en S3** (`tramites/{pid}/{uuid}/{filename}`).
+9. `AuditLogService` registra la acción `ONLYOFFICE_SAVE`.
+
+### Diagrama de Secuencia
+
+```
+Funcionario (Angular)
+    │  1. GET /api/onlyoffice/config?documentId={id}
+    │     (lleva JWT de usuario válido)
+    ▼
+OnlyOfficeController.java
+    │  2. Verifica permiso documental del nodo activo (VIEW_ONLY | VIEW_EDIT | FULL_ACCESS)
+    │  3. Genera URL presignada de S3 (TTL: 30 min)
+    │  4. Construye OnlyOffice Config Payload:
+    │     {
+    │       "document": { "url": "<s3-presigned-url>", "key": "tramites/{pid}/{uuid}", ... },
+    │       "editorConfig": { "mode": "edit | view", "user": { "id", "name" } },
+    │       "token": "<JWT firmado con ONLYOFFICE_JWT_SECRET del .env>"
+    │     }
+    ▼
+Angular (bpm-web)
+    │  5. Inicializa DocsAPI de OnlyOffice (Docker puerto 9005)
+    │  6. OnlyOffice Document Server descarga el doc desde S3
+    │  7. Usuario edita en tiempo real
+    │
+    │  (Al cerrar el editor)
+    ▼
+OnlyOffice Document Server
+    │  8. POST /api/documents/callback   (Callback automático)
+    │     { "status": 2, "url": "<url-interna-del-doc-modificado>", "key": "...", "users": [...] }
+    ▼
+OnlyOfficeController.java (Webhook handler)
+    │  9. Retorna INMEDIATAMENTE HTTP 200 OK con payload: { "error": 0 }
+    │
+    │  (Hilo Secundario @Async)
+    ├─ 10. Descarga archivo modificado desde la URL interna de OnlyOffice
+    ├─ 11. S3Client.putObject(s3Key, fileBytes) → Overwrite en S3
+    ├─ 12. Actualiza Document.current_version++ en MongoDB
+    └─ 13. AuditLogService.log(userId, documentId, ONLYOFFICE_SAVE, nodeId)
 ```
 
 ---
 
-## 6. Motor de Workflow — Lógica de Transiciones
+## 7. Gestión Documental — AWS S3
 
-```java
-// WorkflowEngine.java — pseudo-código de transición
-public void completeTaskAndAdvance(String processId, String taskRecordId, Map<String, Object> formData) {
-    ProcessInstance process = repository.findById(processId);
-    TaskRecord task = process.findTaskRecord(taskRecordId);
-    
-    task.setFormData(formData);
-    task.setStatus(TaskStatus.COMPLETED);
-    task.setCompletedAt(Instant.now());
-    
-    Policy policy = policyRepository.findById(process.getPolicyId());
-    PolicyNode currentNode = policy.findNode(task.getNodeId());
-    
-    List<PolicyEdge> outEdges = policy.getEdgesFrom(currentNode.getId());
-    
-    switch (currentNode.getType()) {
-        case ACTION:
-            // Evalúa condición de arista (si tiene) y avanza al siguiente nodo
-            PolicyEdge nextEdge = evaluateConditions(outEdges, formData);
-            activateNode(process, nextEdge.getTargetNodeId(), policy);
-            break;
-        
-        case DECISION:
-            // Evalúa condición de decisión; solo una rama se activa
-            PolicyEdge decidedEdge = outEdges.stream()
-                .filter(e -> evaluateCondition(e.getCondition(), formData))
-                .findFirst().orElseThrow();
-            activateNode(process, decidedEdge.getTargetNodeId(), policy);
-            break;
-        
-        case FORK:
-            // Activa TODAS las ramas paralelas simultáneamente
-            outEdges.forEach(e -> activateNode(process, e.getTargetNodeId(), policy));
-            break;
-        
-        case JOIN:
-            // Verifica si todos los nodos upstream del JOIN están COMPLETED
-            boolean allComplete = policy.getJoinPrerequisites(currentNode)
-                .stream().allMatch(nodeId -> process.isNodeCompleted(nodeId));
-            if (allComplete) activateNode(process, outEdges.get(0).getTargetNodeId(), policy);
-            break;
-    }
-    
-    repository.save(process);
-    notificationService.notifyAssignedUsers(process);
-}
+### Flujo de Upload (documentos nuevos)
+
+```
+Funcionario → POST /api/documents/upload (multipart/form-data)
+    │
+    ├─ DocumentService.uploadToS3(file, processId, nodeId)
+    │     s3Key = "tramites/{processId}/{uuid}/{filename}"
+    │     S3Client.putObject(s3Key, fileBytes, contentType)
+    │
+    ├─ MongoDB: Document { s3Key, processInstanceId, uploadedBy, current_version: 1, isEditableByOnlyOffice }
+    │
+    └─ AuditLogService.log(userId, documentId, UPLOAD, nodeId, ip)
+```
+
+### Flujo de Descarga con URL Presignada
+
+```
+GET /api/documents/{documentId}/download
+    │
+    ├─ Verificar permiso documental del nodo activo del usuario
+    │
+    ├─ S3Client.generatePresignedUrl(s3Key, TTL: 15min)
+    │
+    └─ Response: { signedUrl: "https://s3.amazonaws.com/..." }
 ```
 
 ---
 
-## 7. Exposición de MCPs (Model Context Protocol)
+## 8. Motor de Workflow — Lógica de Transiciones
 
-`bpm-backend` expone un conjunto de **herramientas (Tools) MCP** sobre HTTP que son consumidas por `bpm-ai-service`. Esta es la interfaz de integración IA ↔ Backend.
+El motor evalúa el tipo de nodo para determinar la transición:
+
+| Tipo de Nodo | Comportamiento de Transición |
+|---|---|
+| `ACTION` | Evalúa condición de la arista de salida; avanza al siguiente nodo único |
+| `DECISION` | Evalúa condiciones de múltiples aristas; activa solo la rama que cumple |
+| `FORK` | Activa **todos** los nodos sucesores simultáneamente (paralelo) |
+| `JOIN` | Verifica que **todos** los `prerequisites` estén `COMPLETED`; avanza solo si se cumple |
+
+Al completar cualquier transición: `repository.save(process)` (transacción MongoDB multi-documento) + `notificationService.notifyAssignedUsers()` vía STOMP.
+
+---
+
+## 9. Exposición de MCPs (Model Context Protocol)
+
+`bpm-backend` expone **herramientas (Tools) MCP** sobre HTTP consumidas por `bpm-ai-service`.
 
 ### Endpoint Base: `POST /api/mcp/tools/{toolName}`
 
-Cada herramienta acepta un JSON body con parámetros y retorna un resultado estructurado.
+| Tool Name | Descripción | Retorna |
+|---|---|---|
+| `get_policies_catalog` | Lista todas las políticas publicadas | `[{ id, name, description, ai_metadata }]` |
+| `get_process_instance` | Estado completo de un trámite | `ProcessInstance` serializado |
+| `get_active_tasks_for_user` | Tareas activas de un funcionario | `[TaskRecord]` |
+| `execute_mongo_query` | Aggregation de solo lectura | `[result rows]` |
+| `get_form_schema` | Schema del formulario de un nodo | `[FormField]` |
+| `apply_diagram_operation` | Aplica operación de IA al diagrama | `{ success, updatedPolicy }` |
 
-| Tool Name | Descripción | Parámetros | Retorna |
-|---|---|---|---|
-| `get_policies_catalog` | Lista todas las políticas publicadas con su descripción | `{ page, size }` | `[{ id, name, description, status }]` |
-| `get_process_instance` | Retorna el estado completo de un trámite | `{ processId }` | `ProcessInstance` serializado |
-| `get_active_tasks_for_user` | Lista tareas activas de un funcionario | `{ userId }` | `[TaskRecord]` |
-| `execute_mongo_query` | Ejecuta una aggregation de solo lectura | `{ pipeline: [] }` | `[result rows]` |
-| `get_form_schema` | Retorna el schema del formulario de un nodo | `{ policyId, nodeId }` | `[FormField]` |
-| `apply_diagram_operation` | Aplica operación de IA al diagrama (add_node, connect, etc.) | `{ policyId, operation: {} }` | `{ success, updatedPolicy }` |
-
-### Seguridad de MCPs
-
-- Los endpoints `/api/mcp/**` requieren un **API Key interna** (header `X-MCP-Api-Key`) compartida solo entre servicios.
-- No son accesibles públicamente; solo desde la red interna del backend.
-- La herramienta `execute_mongo_query` está restringida a operaciones de **solo lectura** (`$match`, `$group`, `$sort`, `$project`, `$lookup`). Cualquier intento de escritura (`$merge`, `$out`) es rechazado con HTTP 403.
+- Los endpoints `/api/mcp/**` requieren header `X-MCP-Api-Key` (solo red interna).
+- `execute_mongo_query` permite únicamente: `$match`, `$group`, `$sort`, `$project`, `$lookup`, `$unwind`, `$limit`, `$skip`, `$count`.
 
 ---
 
-## 8. Seguridad — JWT y Roles
+## 10. Seguridad — JWT y Roles (RBAC Estricto)
 
-### Flujo de Autenticación
+### Justificación de Patrones NoSQL y Seguridad
 
-```
-POST /api/auth/login  { email, password }
-  │
-  ├─ AuthService verifica credenciales y bcrypt hash
-  │
-  ├─ JwtService.generateAccessToken(user)  → JWT (15 min TTL)
-  ├─ JwtService.generateRefreshToken(user) → JWT (7 días TTL)
-  │
-  └─ Response: { accessToken, refreshToken, user: { id, name, roles } }
-```
+El acceso a reportes y modelos predictivos (TensorFlow/Scikit-Learn) demanda un costo computacional significativo y revela métricas estratégicas. Por ello, el RBAC de Spring Security `@PreAuthorize("hasRole('ADMINISTRADOR')")` blinda herméticamente estos endpoints. Los clientes usan la vía predictiva de lenguaje natural hacia FastAPI, pero no tienen acceso al dashboard analítico.
 
-### Claims del JWT
+### Claims del JWT de Usuario
 
 ```json
 {
@@ -486,54 +545,28 @@ POST /api/auth/login  { email, password }
 | `POST /api/policies` | ✅ | ❌ | ❌ |
 | `GET /api/processes/{id}` | ✅ | ✅ (solo los suyos) | ✅ (solo el suyo) |
 | `POST /api/documents/upload` | ✅ | ✅ (si tiene permiso del nodo) | ❌ |
-| `GET /api/reports` | ✅ | ❌ | ❌ |
-| `GET /api/mcp/**` | ❌ (solo interno) | ❌ | ❌ |
+| `GET /api/onlyoffice/config` | ✅ | ✅ (si tiene permiso VIEW_ONLY+) | ❌ |
+| `POST /api/documents/callback` | ❌ (solo OO Server interno) | ❌ | ❌ |
+| `POST /api/ai/assistant` | ✅ | ✅ | ❌ |
+| `GET /api/reports/**` | ✅ | ❌ (PROHIBIDO) | ❌ (PROHIBIDO) |
+| `GET /api/ml-predictions/**` | ✅ | ❌ (PROHIBIDO) | ❌ (PROHIBIDO) |
+
+> El endpoint `/api/documents/callback` **no requiere JWT de usuario**. Se valida por IP de origen (whitelist del Document Server) y por la firma JWT del payload de OnlyOffice (`ONLYOFFICE_JWT_SECRET`).
 
 ---
 
-## 9. Gestión Documental — AWS S3
-
-### Flujo de Upload
-
-```
-Funcionario → POST /api/documents/upload (multipart/form-data)
-  │
-  ├─ DocumentService.uploadToS3(file, processId, nodeId)
-  │     s3Key = "tramites/{processId}/{uuid}/{filename}"
-  │     S3Client.putObject(s3Key, fileBytes, contentType)
-  │
-  ├─ MongoDB: Document { s3Key, processInstanceId, uploadedBy, ... }
-  │
-  └─ AuditLogService.log(userId, documentId, UPLOAD, nodeId, ip)
-```
-
-### Flujo de Descarga con URL Firmada
-
-```
-GET /api/documents/{documentId}/download
-  │
-  ├─ Verificar permiso documental del nodo activo del usuario
-  │
-  ├─ S3Client.generatePresignedUrl(s3Key, TTL: 15min)
-  │
-  └─ Response: { signedUrl: "https://s3.amazonaws.com/..." }
-```
-
----
-
-## 10. Feature Flags (Harness)
+## 11. Feature Flags (Harness)
 
 | Flag ID | Componente Afectado | Descripción |
 |---|---|---|
 | `ff_policy_diagram_editor` | PolicyController, WebSocketConfig | Habilita el editor y WS de diagramas |
-| `ff_collaborative_diagram_editing` | DiagramEventHandler | Habilita broadcasting colaborativo |
-| `ff_ai_voice_diagram_builder` | McpController | Habilita tools MCP para operaciones de diagrama IA |
+| `ff_collaborative_diagram_editing` | DiagramEventHandler | Habilita broadcasting colaborativo STOMP |
+| `ff_ai_unified_assistant` | McpController, ReportController | Habilita Asistente IA transversal (diagramas, reportes, formularios) |
 | `ff_document_repository_s3` | DocumentController | Habilita upload/download S3 |
-| `ff_document_permissions_per_node` | AuditLogService, DocumentService | Habilita middleware de permisos documentales |
+| `ff_document_permissions_per_node` | OnlyOfficeController, DocumentService | Habilita middleware de permisos documentales por nodo |
 | `ff_document_audit_log` | AuditLogService | Habilita escritura de audit logs |
-| `ff_collaborative_document_editing` | DocumentController | Habilita webhook y API cliente de Etherpad |
-| `ff_ai_natural_language_reports` | McpController (execute_mongo_query) | Habilita ejecución de queries generadas por IA |
-| `ff_auth_jwt` | SecurityConfig | Habilita autenticación JWT completa |
+| `ff_collaborative_document_editing` | OnlyOfficeController | Habilita Token Builder y Webhook de OnlyOffice Asíncrono |
+| `ff_auth_jwt` | SecurityConfig | Habilita autenticación JWT completa (.properties) |
 | `ff_user_lifecycle` | UserController | Habilita soft-delete y mutabilidad de ciclo de vida |
 | `ff_task_reassignment` | TaskController | Habilita reasignación masiva de tareas por cese |
-| `ff_client_auto_registration` | AuthController | Habilita endpoint público de registro CLIENTE |
+| `ff_mobile_client_auth` | AuthController | Habilita endpoint público de registro y login CLIENTE autónomo |
