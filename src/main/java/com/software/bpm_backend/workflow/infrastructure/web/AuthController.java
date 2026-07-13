@@ -70,11 +70,11 @@ public class AuthController {
 
                 // Claims extra embebidos en el JWT para que el filter los pueda leer
                 Map<String, Object> extraClaims = new HashMap<>();
-                List<String> roleNames = user.getRoles().stream().map(Enum::name).toList();
+                List<String> roleNames = List.of(user.getRole().name());
                 extraClaims.put("roles", roleNames);
-                extraClaims.put("fullName", user.getFullName());
-                if (user.getDepartments() != null && !user.getDepartments().isEmpty()) {
-                        extraClaims.put("departments", user.getDepartments());
+                extraClaims.put("fullName", user.getFirstName() + " " + user.getLastName());
+                if (user.getDepartment() != null) {
+                        extraClaims.put("departments", List.of(user.getDepartment()));
                 }
 
                 String token = jwtService.generateToken(email, extraClaims);
@@ -98,7 +98,7 @@ public class AuthController {
                                 "refreshToken", refreshToken,
                                 "email", email,
                                 "roles", roleNames,
-                                "fullName", user.getFullName()));
+                                "fullName", user.getFirstName() + " " + user.getLastName()));
         }
 
         /**
@@ -124,12 +124,15 @@ public class AuthController {
 
                 // BE-54: Crear usuario con rol CLIENTE hardcoded — no se puede escalar a
                 // ADMIN/FUNCIONARIO
+                String[] names = request.getFullName().split(" ", 2);
+                String fName = names[0];
+                String lName = names.length > 1 ? names[1] : "";
                 SystemUser newClient = SystemUser.builder()
                                 .email(request.getEmail())
                                 .password(passwordEncoder.encode(request.getPassword()))
-                                .fullName(request.getFullName())
-                                .roles(List.of(UserRole.ROLE_CLIENTE))
-                                .departments(List.of())
+                                .firstName(fName)
+                                .lastName(lName)
+                                .role(UserRole.ROLE_CLIENTE)
                                 .isActive(true)
                                 .auditInfo(SystemUser.AuditInfo.builder()
                                                 .createdAt(Instant.now())
@@ -141,7 +144,7 @@ public class AuthController {
                 return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
                                 "message", "Cuenta creada exitosamente.",
                                 "email", newClient.getEmail(),
-                                "fullName", newClient.getFullName(),
+                                "fullName", newClient.getFirstName() + " " + newClient.getLastName(),
                                 "role", UserRole.ROLE_CLIENTE.name()));
         }
 

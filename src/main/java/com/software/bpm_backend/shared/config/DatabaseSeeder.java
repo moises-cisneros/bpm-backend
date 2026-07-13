@@ -51,10 +51,7 @@ public class DatabaseSeeder implements ApplicationRunner {
 
         @Override
         public void run(ApplicationArguments args) {
-                log.info("[Seeder] Iniciando limpieza de BD...");
-                userRepository.deleteAll();
-                departmentRepository.deleteAll();
-                policyRepository.deleteAll();
+                log.info("[Seeder] Verificando estado de la BD...");
 
                 Map<String, String> deptIdByName = seedDepartments();
                 seedUsers(deptIdByName);
@@ -124,52 +121,55 @@ public class DatabaseSeeder implements ApplicationRunner {
          */
         private void seedUsers(Map<String, String> deptIdByName) {
                 // Admin global (sin departamento)
-                insertUser("admin@bpm.com", "admin123", "Administrador Global",
-                                List.of(UserRole.ROLE_ADMIN), List.of());
+        insertUser("admin@bpm.com", "admin123", "Administrador", "Global",
+                UserRole.ROLE_ADMIN, null);
 
-                // Funcionarios por departamento — IDs dinámicos del seeder
-                insertUser("medicion@bpm.com", "func123", "Funcionario Medición",
-                                List.of(UserRole.ROLE_FUNCIONARIO), List.of(deptIdByName.get("Medición")));
-                insertUser("comercial@bpm.com", "func123", "Funcionario Comercial",
-                                List.of(UserRole.ROLE_FUNCIONARIO), List.of(deptIdByName.get("Comercial")));
-                insertUser("tecnico@bpm.com", "func123", "Funcionario Técnico",
-                                List.of(UserRole.ROLE_FUNCIONARIO), List.of(deptIdByName.get("Técnico")));
-                insertUser("administracion@bpm.com", "func123", "Funcionario Administración",
-                                List.of(UserRole.ROLE_FUNCIONARIO), List.of(deptIdByName.get("Administración")));
+        // Funcionarios por departamento — IDs dinámicos del seeder
+        insertUser("medicion@bpm.com", "func123", "Funcionario", "Medición",
+                UserRole.ROLE_FUNCIONARIO, deptIdByName.get("Medición"));
+        insertUser("comercial@bpm.com", "func123", "Funcionario", "Comercial",
+                UserRole.ROLE_FUNCIONARIO, deptIdByName.get("Comercial"));
+        insertUser("tecnico@bpm.com", "func123", "Funcionario", "Técnico",
+                UserRole.ROLE_FUNCIONARIO, deptIdByName.get("Técnico"));
+        insertUser("administracion@bpm.com", "func123", "Funcionario", "Administración",
+                UserRole.ROLE_FUNCIONARIO, deptIdByName.get("Administración"));
 
-                // Funcionario en múltiples departamentos
-                insertUser("multifuncion@bpm.com", "func123", "Funcionario Multifunción",
-                                List.of(UserRole.ROLE_FUNCIONARIO),
-                                List.of(deptIdByName.get("Técnico"), deptIdByName.get("Medición")));
-
-                // Cliente
-                insertUser("cliente@bpm.com", "cliente123", "Cliente de Prueba",
-                                List.of(UserRole.ROLE_CLIENTE), List.of());
+        // Cliente
+        insertUser("cliente@bpm.com", "cliente123", "Cliente", "Prueba",
+                UserRole.ROLE_CLIENTE, null);
         }
 
-        private void insertUser(String email, String rawPassword, String fullName,
-                        List<UserRole> roles, List<String> departmentIds) {
-                if (!userRepository.existsByEmail(email)) {
-                        List<SystemUser.DepartmentRef> deptRefs = departmentIds.stream()
-                                .map(d -> SystemUser.DepartmentRef.builder().deptId(d).name("Unknown").build())
-                                .toList();
+    private void insertUser(String email, String rawPassword, String firstName, String lastName,
+                            UserRole role, String departmentId) {
+        if (!userRepository.existsByEmail(email)) {
+            SystemUser.DepartmentRef deptRef = null;
+            if (departmentId != null) {
+                deptRef = SystemUser.DepartmentRef.builder().deptId(departmentId).name("Unknown").build();
+            }
 
-                        SystemUser user = userRepository.save(
-                                        SystemUser.builder()
-                                                        .email(email)
-                                                        .password(passwordEncoder.encode(rawPassword))
-                                                        .fullName(fullName)
-                                                        .roles(roles)
-                                                        .departments(deptRefs)
-                                                        .build());
-                        log.info("[Seeder] Usuario creado: {} | roles={} | depts={} (id={})",
-                                        email, roles, deptRefs, user.getId());
-                } else {
-                        log.debug("[Seeder] Usuario '{}' ya existe, omitiendo.", email);
-                }
+            SystemUser user = userRepository.save(
+                    SystemUser.builder()
+                            .email(email)
+                            .password(passwordEncoder.encode(rawPassword))
+                            .firstName(firstName)
+                            .lastName(lastName)
+                            .phone("+59171234567")
+                            .role(role)
+                            .department(deptRef)
+                            .build());
+            log.info("[Seeder] Usuario creado: {} | role={} | dept={} (id={})",
+                    email, role, deptRef != null ? deptRef.getDeptId() : "N/A", user.getId());
+        } else {
+            log.debug("[Seeder] Usuario '{}' ya existe, omitiendo.", email);
         }
+    }
 
         private void seedPolicies(Map<String, String> deptIdByName) {
+                if (policyRepository.count() > 0) {
+                        log.debug("[Seeder] Políticas ya existen, omitiendo.");
+                        return;
+                }
+
                 com.software.bpm_backend.policy.domain.model.Policy policy = com.software.bpm_backend.policy.domain.model.Policy.builder()
                         .name("Política de Inspección Técnica")
                         .description("Flujo estándar de inspección de campo y medición")

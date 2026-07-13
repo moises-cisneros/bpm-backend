@@ -76,7 +76,7 @@ public class OnlyOfficeService {
 
         Map<String, Object> userMap = new HashMap<>();
         userMap.put("id", user.getId());
-        userMap.put("name", user.getFullName());
+        userMap.put("name", user.getFirstName() + " " + user.getLastName());
 
         Map<String, Object> editorConfig = new HashMap<>();
         editorConfig.put("callbackUrl", callbackBaseUrl + "/api/webhooks/onlyoffice?docId=" + documentId);

@@ -7,10 +7,11 @@ import java.util.List;
 @Data
 @Builder
 public class Client360Response {
-    private String clientId;
-    private String clientName;
-    private String clientEmail;
+    private String id;
+    private String firstName;
+    private String lastName;
+    private String email;
+    private String phone;
     private boolean isActive;
-    private List<ClientProcessResponse> activeProcesses;
-    private List<ClientProcessResponse> completedProcesses;
+    private List<ClientProcessResponse> tramites;
 }

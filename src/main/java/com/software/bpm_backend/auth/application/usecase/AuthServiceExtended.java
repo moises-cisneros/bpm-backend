@@ -69,11 +69,11 @@ public class AuthServiceExtended {
                 
         // Generar nuevo JWT
         Map<String, Object> extraClaims = new HashMap<>();
-        List<String> roleNames = user.getRoles().stream().map(Enum::name).toList();
+        List<String> roleNames = List.of(user.getRole().name());
         extraClaims.put("roles", roleNames);
-        extraClaims.put("fullName", user.getFullName());
-        if (user.getDepartments() != null && !user.getDepartments().isEmpty()) {
-            extraClaims.put("departments", user.getDepartments());
+        extraClaims.put("fullName", user.getFirstName() + " " + user.getLastName());
+        if (user.getDepartment() != null) {
+            extraClaims.put("departments", List.of(user.getDepartment()));
         }
         
         String newAccessToken = jwtService.generateToken(user.getEmail(), extraClaims);
@@ -82,7 +82,7 @@ public class AuthServiceExtended {
                 "token", newAccessToken,
                 "email", user.getEmail(),
                 "roles", roleNames,
-                "fullName", user.getFullName()
+                "fullName", user.getFirstName() + " " + user.getLastName()
         );
     }
 

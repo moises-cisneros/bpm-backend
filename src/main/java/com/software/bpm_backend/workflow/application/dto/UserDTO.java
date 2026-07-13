@@ -15,9 +15,11 @@ import java.util.List;
 public class UserDTO {
     private String id;
     private String email;
-    private String fullName;
-    private List<UserRole> roles;
-    private List<com.software.bpm_backend.workflow.domain.model.SystemUser.DepartmentRef> departments;
+    private String firstName;
+    private String lastName;
+    private String phone;
+    private UserRole role;
+    private com.software.bpm_backend.workflow.domain.model.SystemUser.DepartmentRef department;
     private boolean isActive;
     private String deactivationReason;
     private Instant deactivatedAt;

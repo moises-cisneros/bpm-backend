@@ -108,8 +108,16 @@ public class DepartmentManagementService {
             throw new DepartmentInUseException(departmentId);
         }
 
-        departmentRepository.delete(dept);
-        log.info("[DEPT DELETE] Departamento eliminado. id='{}', name='{}'",
+        // Restricción: Solo se puede eliminar si no tiene funcionarios asignados
+        List<SystemUser> assignedUsers = userRepository.findActiveUsersByDepartmentId(departmentId);
+        if (assignedUsers != null && !assignedUsers.isEmpty()) {
+            throw new IllegalArgumentException("No se puede eliminar el departamento porque tiene funcionarios asignados.");
+        }
+
+        // Soft Delete
+        dept.setActive(false);
+        departmentRepository.save(dept);
+        log.info("[DEPT DELETE] Departamento inactivado (Soft-delete). id='{}', name='{}'",
                 departmentId, dept.getName());
     }
 
@@ -127,12 +135,7 @@ public class DepartmentManagementService {
         // Verificar que el departamento existe
         getById(departmentId);
 
-        if (user.getDepartments() == null) {
-            user.setDepartments(new java.util.ArrayList<>());
-        }
-        if (!user.getDepartments().stream().anyMatch(d -> d.getDeptId().equals(departmentId))) {
-            user.getDepartments().add(com.software.bpm_backend.workflow.domain.model.SystemUser.DepartmentRef.builder().deptId(departmentId).name("Unknown").build());
-        }
+        user.setDepartment(com.software.bpm_backend.workflow.domain.model.SystemUser.DepartmentRef.builder().deptId(departmentId).name("Unknown").build());
         SystemUser saved = userRepository.save(user);
         log.info("[DEPT ASSIGN] Usuario '{}' asignado a departamento '{}'.", userId, departmentId);
         return saved;

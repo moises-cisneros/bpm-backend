@@ -17,8 +17,13 @@ public class UserCreateDTO {
     private String password;
 
     @NotBlank
-    private String fullName;
+    private String firstName;
 
-    private List<UserRole> roles;
-    private List<com.software.bpm_backend.workflow.domain.model.SystemUser.DepartmentRef> departments;
+    @NotBlank
+    private String lastName;
+
+    private String phone;
+
+    private UserRole role;
+    private com.software.bpm_backend.workflow.domain.model.SystemUser.DepartmentRef department;
 }

@@ -35,16 +35,22 @@ public class SystemUser {
     /** Hash BCrypt de la contraseña. NUNCA retornar en DTO. */
     private String password;
 
-    private String fullName;
+    @Field("first_name")
+    private String firstName;
 
-    private List<UserRole> roles;
+    @Field("last_name")
+    private String lastName;
+
+    private String phone;
+
+    private UserRole role;
 
     /**
      * Extended Reference Pattern (ADR-009, BE-49)
-     * Referencia a departamentos con su nombre para evitar joins.
+     * Referencia al departamento con su nombre para evitar joins.
      */
-    @Field("departments")
-    private List<DepartmentRef> departments;
+    @Field("department")
+    private DepartmentRef department;
 
     /**
      * Flag de Soft Delete (BE-49, ADR-009).

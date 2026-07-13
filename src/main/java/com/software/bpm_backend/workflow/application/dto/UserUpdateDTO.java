@@ -7,8 +7,10 @@ import java.util.List;
 
 @Data
 public class UserUpdateDTO {
-    private String fullName;
+    private String firstName;
+    private String lastName;
+    private String phone;
     private String password;
-    private List<UserRole> roles;
-    private List<com.software.bpm_backend.workflow.domain.model.SystemUser.DepartmentRef> departments;
+    private UserRole role;
+    private com.software.bpm_backend.workflow.domain.model.SystemUser.DepartmentRef department;
 }

@@ -37,9 +37,9 @@ public class MongoUserDetailsService implements UserDetailsService {
                     "La cuenta de usuario '" + email + "' ha sido desactivada.");
         }
 
-        List<SimpleGrantedAuthority> authorities = user.getRoles().stream()
-                .map(role -> new SimpleGrantedAuthority(role.name()))
-                .toList();
+        List<SimpleGrantedAuthority> authorities = user.getRole() != null 
+                ? List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())) 
+                : List.of();
 
         return User.builder()
                 .username(user.getEmail())

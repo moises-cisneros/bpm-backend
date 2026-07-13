@@ -10,4 +10,5 @@ public class ClientProcessResponse {
     private String policyName;
     private String status;
     private String expectedEndDate;
+    private String assignedOfficialName;
 }

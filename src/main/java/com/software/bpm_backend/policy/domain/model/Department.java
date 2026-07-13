@@ -26,6 +26,10 @@ public class Department {
 
     private String description;
 
+    @Builder.Default
+    @org.springframework.data.mongodb.core.mapping.Field("is_active")
+    private boolean isActive = true;
+
     /**
      * Color hex para la Swimlane en el canvas GoJS del frontend.
      * Ejemplo: "#4A90D9" (azul Medición), "#E67E22" (naranja Comercial).

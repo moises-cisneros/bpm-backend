@@ -5,6 +5,9 @@ import com.software.bpm_backend.workflow.application.dto.UserCreateDTO;
 import com.software.bpm_backend.workflow.application.dto.UserDTO;
 import com.software.bpm_backend.workflow.application.dto.UserUpdateDTO;
 import com.software.bpm_backend.workflow.domain.model.SystemUser;
+import com.software.bpm_backend.workflow.domain.model.TaskStatus;
+import com.software.bpm_backend.workflow.domain.model.ProcessInstance;
+import com.software.bpm_backend.workflow.infrastructure.persistence.ProcessInstanceRepository;
 import com.software.bpm_backend.workflow.infrastructure.persistence.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -12,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -25,6 +29,7 @@ import java.util.stream.Collectors;
 public class UserUseCase {
 
     private final UserRepository userRepository;
+    private final ProcessInstanceRepository processInstanceRepository;
     private final PasswordEncoder passwordEncoder;
 
     public List<UserDTO> getAllUsers() {
@@ -56,9 +61,11 @@ public class UserUseCase {
         SystemUser user = SystemUser.builder()
                 .email(dto.getEmail())
                 .password(passwordEncoder.encode(dto.getPassword()))
-                .fullName(dto.getFullName())
-                .roles(dto.getRoles() != null ? dto.getRoles() : List.of())
-                .departments(dto.getDepartments() != null ? dto.getDepartments() : List.of())
+                .firstName(dto.getFirstName())
+                .lastName(dto.getLastName())
+                .phone(dto.getPhone())
+                .role(dto.getRole())
+                .department(dto.getDepartment())
                 .isActive(true)
                 .auditInfo(SystemUser.AuditInfo.builder()
                         .createdAt(Instant.now())
@@ -73,29 +80,35 @@ public class UserUseCase {
         SystemUser user = userRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado con ID: " + id));
 
-        if (dto.getFullName() != null) user.setFullName(dto.getFullName());
+        if (dto.getFirstName() != null) user.setFirstName(dto.getFirstName());
+        if (dto.getLastName() != null) user.setLastName(dto.getLastName());
+        if (dto.getPhone() != null) user.setPhone(dto.getPhone());
+        
         if (dto.getPassword() != null && !dto.getPassword().isBlank()) {
             user.setPassword(passwordEncoder.encode(dto.getPassword()));
         }
-        if (dto.getRoles() != null && !dto.getRoles().equals(user.getRoles())) {
+        if (dto.getRole() != null && !dto.getRole().equals(user.getRole())) {
             user.getLifecycleEvents().add(SystemUser.LifecycleEvent.builder()
                     .eventType("ROLE_CHANGE")
                     .timestamp(Instant.now())
-                    .previousValue(user.getRoles() != null ? user.getRoles().toString() : "[]")
-                    .newValue(dto.getRoles().toString())
+                    .previousValue(user.getRole() != null ? user.getRole().name() : "NONE")
+                    .newValue(dto.getRole().name())
                     .performedBy("SYSTEM")
                     .build());
-            user.setRoles(dto.getRoles());
+            user.setRole(dto.getRole());
         }
-        if (dto.getDepartments() != null && !dto.getDepartments().equals(user.getDepartments())) {
+        if (dto.getDepartment() != null && !Objects.equals(dto.getDepartment(), user.getDepartment())) {
+            if (hasPendingTasks(id)) {
+                throw new IllegalArgumentException("No se puede reasignar departamento: el usuario tiene trámites pendientes o en proceso.");
+            }
             user.getLifecycleEvents().add(SystemUser.LifecycleEvent.builder()
                     .eventType("DEPT_TRANSFER")
                     .timestamp(Instant.now())
-                    .previousValue(user.getDepartments() != null ? user.getDepartments().toString() : "[]")
-                    .newValue(dto.getDepartments().toString())
+                    .previousValue(user.getDepartment() != null ? user.getDepartment().getDeptId() : "NONE")
+                    .newValue(dto.getDepartment().getDeptId())
                     .performedBy("SYSTEM")
                     .build());
-            user.setDepartments(dto.getDepartments());
+            user.setDepartment(dto.getDepartment());
         }
 
         userRepository.save(user);
@@ -116,6 +129,14 @@ public class UserUseCase {
 
         if (!user.isActive()) {
             throw new IllegalArgumentException("El usuario con ID " + id + " ya se encuentra desactivado.");
+        }
+
+        if (request.getReason() == null || request.getReason().isBlank()) {
+            throw new IllegalArgumentException("El motivo de desactivación es obligatorio.");
+        }
+
+        if (hasPendingTasks(id)) {
+            throw new IllegalArgumentException("No se puede desactivar: el usuario tiene trámites pendientes o en proceso.");
         }
 
         user.getLifecycleEvents().add(SystemUser.LifecycleEvent.builder()
@@ -161,13 +182,23 @@ public class UserUseCase {
         return toDTO(user);
     }
 
+    private boolean hasPendingTasks(String userId) {
+        return processInstanceRepository.findAll().stream()
+                .filter(pi -> pi.getStatus() == com.software.bpm_backend.workflow.domain.model.InstanceStatus.ACTIVE)
+                .flatMap(pi -> pi.getTaskRecords().stream())
+                .anyMatch(task -> userId.equals(task.getAssigneeId()) 
+                        && (task.getStatus() == TaskStatus.PENDING || task.getStatus() == TaskStatus.IN_PROGRESS));
+    }
+
     private UserDTO toDTO(SystemUser user) {
         return UserDTO.builder()
                 .id(user.getId())
                 .email(user.getEmail())
-                .fullName(user.getFullName())
-                .roles(user.getRoles())
-                .departments(user.getDepartments())
+                .firstName(user.getFirstName())
+                .lastName(user.getLastName())
+                .phone(user.getPhone())
+                .role(user.getRole())
+                .department(user.getDepartment())
                 .isActive(user.isActive())
                 .deactivationReason(user.getDeactivationReason())
                 .deactivatedAt(user.getDeactivatedAt())
