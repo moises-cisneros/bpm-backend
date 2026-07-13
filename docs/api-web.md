@@ -1,240 +1,262 @@
-# Contrato API: Panel de Administración Web (bpm-web ↔ bpm-backend)
+# API Web (Angular REST)
 
-Este documento especifica el contrato de la API utilizada por el frontend en Angular.
+## Authentication (`/api/v1/auth`)
+
+### `POST /login`
+
+- **Roles:** `permitAll()`
+- **Request:**
+
+  ```typescript
+  { email: string; password: string; }
+  ```
+
+- **Response:**
+
+  ```typescript
+  { token: string; refreshToken: string; email: string; roles: string[]; fullName: string; }
+  ```
+
+### `POST /register`
+
+- **Roles:** `permitAll()`
+- **Request:**
+
+  ```typescript
+  { email: string; password: string; fullName: string; }
+  ```
+
+- **Response:** `{ message: string; email: string; fullName: string; role: string; }`
+
+### `POST /refresh`
+
+- **Request:** `{ refreshToken: string; }`
+- **Response:** `{ token: string; refreshToken: string; }`
+
+### `POST /logout`
+
+- **Request:** `{ refreshToken: string; }`
 
 ---
 
-## 1. Gestión de Usuarios y Roles
+## Users (`/api/v1/users`)
 
-### `GET /api/v1/users`
+### `GET /`
 
-**Propósito:** Listado de todos los usuarios (incluyendo inactivos).
+- **Roles:** `hasRole('ADMIN')`
+- **Response:** `UserDTO[]`
 
-- **Seguridad:** JWT (`ROLE_ADMIN`).
-- **Response (200 OK):** Lista completa de usuarios con roles y departamentos.
+### `GET /active`
 
-### `PATCH /api/v1/users/{id}/deactivate`
+- **Roles:** `hasRole('ADMIN')`
+- **Response:** `UserDTO[]`
 
-**Propósito:** Soft-delete de un usuario con motivo obligatorio. Preserva automáticamente el historial de eventos en el sub-documento `lifecycle_events`. Además verifica Feature Flag de ciclo de vida.
+### `POST /`
 
-- **Seguridad:** JWT (`ROLE_ADMIN`).
-- **Request Body:**
+- **Roles:** `hasRole('ADMIN')`
+- **Roles:** `hasRole('ADMIN')`
+- **Request:** `UserCreateDTO`
 
-  ```json
-  {
-    "reason": "Transferencia a otra sucursal"
-  }
+  ```typescript
+  { email: string; password: string; firstName: string; lastName: string; phone: string; role: string; department: { deptId: string, name: string } }
   ```
 
-### `PUT /api/v1/users/{id}`
+- **Response:** `UserDTO`
 
-**Propósito:** Soportar actualización simultánea de múltiples roles y cambio de departamento. Verifica Feature Flag de ciclo de vida.
-
-- **Seguridad:** JWT (`ROLE_ADMIN`).
-- **Request Body:**
-
-  ```json
-  {
-    "fullName": "Nombre Actualizado",
-    "roles": ["ROLE_ADMIN", "ROLE_FUNCIONARIO"],
-    "departments": [
-      {
-        "deptId": "uuid-dept",
-        "name": "Soporte"
-      }
-    ]
-  }
+  ```typescript
+  { id: string; email: string; firstName: string; lastName: string; phone: string; role: string; department: { deptId: string, name: string }, isActive: boolean }
   ```
 
-### `POST /api/v1/tasks/reassign`
+### `PATCH /{id}/deactivate`
 
-**Propósito:** Delegación masiva de tareas de un funcionario inactivo a otro activo.
-
-- **Seguridad:** JWT (`ROLE_ADMIN`).
-- **Request Body:**
-
-  ```json
-  {
-    "fromUserId": "ObjectId",
-    "toUserId": "ObjectId",
-    "departmentId": "ObjectId"
-  }
-  ```
+- **Roles:** `hasRole('ADMIN')`
+- **Request:** `{ reason: string; }`
 
 ---
 
-## 2. Gestión de Políticas de Negocio
+## Departments (`/api/v1/departments`)
 
-### `POST /api/v1/policies`
+### `GET /`
 
-**Propósito:** Crear una nueva política de negocio en estado DRAFT.
+- **Roles:** `hasRole('ADMIN')`
+- **Response:** `Department[]`
 
-- **Seguridad:** JWT (`ROLE_ADMIN`).
-- **Request Body:**
+### `POST /`
 
-  ```json
-  {
-    "name": "Nueva Política",
-    "description": "Descripción general"
-  }
+- **Roles:** `hasRole('ADMIN')`
+- **Request:**
+
+  ```typescript
+  { name: string; description: string; colorCode: string; }
   ```
 
-### `PUT /api/v1/policies/{id}/nodes`
+- **Response:** `DepartmentResponse`
 
-**Propósito:** Guardar el grafo de nodos y conexiones de la política.
-
-- **Seguridad:** JWT (`ROLE_ADMIN`).
-- **Request Body:**
-
-  ```json
-  {
-    "nodes": [
-      {
-        "id": "uuid",
-        "type": "ACTION",
-        "label": "Validación",
-        "departmentId": "ObjectId",
-        "documentPermission": "VIEW_EDIT"
-      }
-    ],
-    "edges": [
-      {
-        "sourceNodeId": "uuid-start",
-        "targetNodeId": "uuid-action"
-      }
-    ]
-  }
+  ```typescript
+  { id: string; name: string; description: string; color_code: string; funcionarios_asignados: { id: string; nombre: string; apellido: string; correo: string }[] }
   ```
 
-### `POST /api/v1/policies/{id}/publish`
+### `PATCH /api/v1/users/{userId}/departments?departmentId={deptId}`
 
-**Propósito:** Promover política DRAFT a PUBLISHED, generando una nueva versión inmutable. Además, instancia el primer trámite base calculando la fecha final dinámica mediante los SLAs de la ruta crítica.
-
-- **Seguridad:** JWT (`ROLE_ADMIN`, debe ser el creador de la política).
-- **Request Body:**
-
-  ```json
-  {
-    "slaConfiguration": {
-      "node-uuid-1": 120,
-      "node-uuid-2": 60
-    }
-  }
-  ```
+- **Roles:** `hasRole('ADMIN')`
+- **Response:** `SystemUser`
 
 ---
 
-## 3. Gestión Documental y S3
+## Customers (`/api/v1/customers`)
 
-### `POST /api/v1/documents/upload`
+### `GET /`
 
-**Propósito:** Subir documento a AWS S3 y registrar en MongoDB.
+- **Roles:** `hasRole('ADMIN')`
+- **Response:** `ClientResponse[]`
 
-- **Seguridad:** JWT (`ROLE_FUNCIONARIO`, debe tener permisos `VIEW_EDIT` o `FULL_ACCESS` en el nodo actual del trámite).
-- **Request (Multipart):** `file`, `processInstanceId`, `nodeId`.
+  ```typescript
+  {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone: string;
+    isActive: boolean;
+    tramites: { processId: string; policyName: string; status: string; expectedEndDate: string; assignedOfficialName: string }[];
+  }
+  ```
 
-### `GET /api/v1/documents/{id}/url`
+### `GET /{id}/processes`
 
-**Propósito:** Obtener Presigned URL de AWS S3 para previsualizar/descargar.
-
-- **Seguridad:** JWT (Requiere permiso mínimo `VIEW_ONLY`).
-
-### `GET /api/v1/documents/audit`
-
-**Propósito:** Consultar historial de accesos/trazabilidad documental.
-
-- **Seguridad:** JWT (`ROLE_ADMIN`).
-- **Response (200 OK):** Arreglo de `document_audit_logs`.
-
-### `POST /api/v1/documents/etherpad/session`
-
-**Propósito:** Iniciar una sesión de edición colaborativa en tiempo real (Etherpad).
-
-- **Seguridad:** JWT (`ROLE_FUNCIONARIO`, `ROLE_ADMIN`).
-- **Request Parameters:** `processInstanceId`.
-- **Response (200 OK):** `authorId`, `groupId`, `padId`, `sessionId`, `etherpadUrl`.
+- **Roles:** `hasRole('ADMIN')`
+- **Response:** `ClientProcessResponse[]`
 
 ---
 
-## 4. Dashboard, Analítica y Visión 360
+## Policies (`/api/v1/policies`)
 
-### `GET /api/customers`
+### `GET /`
 
-**Propósito:** Vista gerencial agregada para supervisar clientes registrados y el estado real de sus trámites en vivo (Visión 360).
+- **Roles:** `hasAnyRole('ADMIN')`
+- **Response:** `PolicySummaryResponse[]`
 
-- **Seguridad:** JWT (`ROLE_ADMIN`).
-- **Response (200 OK):**
+### `GET /shared`
 
-  ```json
-  [
-    {
-      "clientId": "648a...",
-      "clientName": "Empresa XYZ",
-      "clientEmail": "contacto@empresa.xyz",
-      "isActive": true,
-      "activeProcesses": [
-        {
-          "processId": "648b...",
-          "policyName": "Licencia Comercial",
-          "status": "ACTIVE",
-          "expectedEndDate": "2026-06-20T10:00:00Z"
-        }
-      ],
-      "completedProcesses": []
-    }
-  ]
+- **Roles:** `hasRole('ADMIN')`
+- **Response:** `PolicySummaryResponse[]`
+
+### `GET /me`
+
+- **Roles:** `hasRole('ADMIN')`
+- **Response:** `PolicySummaryResponse[]`
+
+### `POST /`
+
+- **Roles:** `hasRole('ADMIN')`
+- **Request:** `{ name: string; description: string; }`
+- **Response:** `PolicySummaryResponse`
+
+### `GET /{id}`
+
+- **Roles:** `hasAnyRole('ADMIN', 'FUNCIONARIO')`
+- **Response:** `PolicyDetailResponse`
+
+### `POST /{id}/publish`
+
+- **Roles:** `hasRole('ADMIN')`
+- **Request:** `{ versionNotes: string; }`
+- **Response:** `PolicyPublishResponse`
+
+### `POST /{id}/clone`
+
+- **Roles:** `hasRole('ADMIN')`
+- **Response:** `PolicySummaryResponse` (Crea una nueva versión en DRAFT)
+
+### `PUT /{id}/collaborators`
+
+- **Roles:** `hasRole('ADMIN')`
+- **Request:** `{ userId: string; }`
+- **Response:** `PolicyDetailResponse`
+
+### `PATCH /{id}/nodes/{nodeId}/form`
+
+- **Roles:** `hasRole('ADMIN')`
+- **Request:** `FormFieldSchema[]`
+- **Response:** `Policy`
+
+---
+
+## Workflow / Tasks (`/api/v1/tasks`)
+
+### `GET /available`
+
+- **Roles:** `hasAnyRole('FUNCIONARIO', 'ADMIN')`
+- **Response:** `TaskSummaryResponse[]`
+
+### `POST /{taskId}/claim`
+
+- **Roles:** `hasAnyRole('FUNCIONARIO', 'ADMIN')`
+- **Response:** `ClaimTaskResponse`
+
+### `POST /{taskId}/unclaim`
+
+- **Roles:** `hasAnyRole('FUNCIONARIO', 'ADMIN')`
+- **Response:** `UnclaimTaskResponse`
+
+### `PATCH /{taskId}/complete`
+
+- **Roles:** `hasAnyRole('FUNCIONARIO', 'ADMIN')`
+- **Request:** `{ formData: Record<string, any> }`
+- **Response:** `CompleteTaskResponse`
+
+### `POST /bulk-reassign`
+
+- **Roles:** `hasRole('ADMIN')`
+- **Request:** `{ fromUserId: string; toUserId: string; }`
+- **Response:** `{ reassignCount: number; ... }`
+
+---
+
+## Processes (`/api/v1/processes`)
+
+### `POST /`
+
+- **Roles:** `hasAnyRole('ADMIN', 'FUNCIONARIO', 'CLIENTE')`
+- **Request:**
+
+  ```typescript
+  { policyId: string; clientName?: string; clientId?: string; clientData: Record<string, any>; }
   ```
 
-### `GET /api/customers/{id}/processes`
+- **Response:** `ProcessInstance`
 
-**Propósito:** Listar de manera ultra-rápida (Extended Reference) los procesos de un cliente específico.
+### `GET /{id}/status`
 
-- **Seguridad:** JWT (`ROLE_ADMIN`).
-- **Response (200 OK):**
+- **Roles:** `hasAnyRole('ADMIN', 'FUNCIONARIO', 'CLIENTE')`
+- **Response:** `ProcessStatusResponse`
 
-  ```json
-  [
-    {
-      "processId": "648b...",
-      "policyName": "Licencia Comercial",
-      "status": "ACTIVE",
-      "expectedEndDate": "2026-06-20T10:00:00Z"
-    }
-  ]
-  ```
+---
+
+## Analytics & Reports
 
 ### `GET /api/v1/analytics/kpis`
 
-**Propósito:** Obtener métricas y cuellos de botella de los procesos.
-
-- **Seguridad:** JWT (`ROLE_ADMIN`).
-- **Query Params:** `policyId` (opcional), `from`, `to`.
-- **Response (200 OK):**
-
-  ```json
-  {
-    "totalInstances": 150,
-    "avgCompletionTimeHours": 48.5,
-    "bottlenecks": [
-      {
-        "nodeId": "uuid-revisión",
-        "avgDelayHours": 12.4
-      }
-    ]
-  }
-  ```
+- **Roles:** `hasRole('ADMIN')`
+- **Response:** `{ totalProcesses: number; ... }`
 
 ### `POST /api/v1/reports/execute`
 
-**Propósito:** Ejecutar reportes en lenguaje natural generados vía IA. Registra la auditoría (tiempo de ejecución, filas, pipeline generado) en la colección `generated_reports`.
+- **Roles:** `hasRole('ADMIN')`
+- **Request:**
 
-- **Seguridad:** JWT (`ROLE_ADMIN`).
-- **Request Body:**
-
-  ```json
-  {
-    "collection": "process_instances",
-    "pipeline": [ { "$match": { "status": "COMPLETED" } } ],
-    "naturalLanguageQuery": "Trámites completados"
-  }
+  ```typescript
+  { collection: string; pipeline: any[]; naturalLanguageQuery: string; }
   ```
+
+- **Response:** `any[]` (Resultado de la aggregation en MongoDB)
+
+---
+
+## AI Proxy (`/api/v1/ai`)
+
+### `POST /diagram/command`
+
+- **Roles:** `hasRole('ADMIN')`
+- **Request:** `{ prompt: string; policyId: string; }`
+- **Response:** `{ explanation: string; commands: any[] }`

@@ -7,11 +7,11 @@ features:
     tasks:
       - id: BE-01
         description: "Modelo de datos Policy con nodos y aristas embebidos en MongoDB"
-        status: TODO
+        status: DONE
         owner: backend-team
       - id: BE-02
         description: "API REST CRUD para Policy (POST, GET, PUT, DELETE /api/policies)"
-        status: TODO
+        status: DONE
         owner: backend-team
 
   - id: ff_collaborative_diagram_editing
@@ -22,11 +22,31 @@ features:
     tasks:
       - id: BE-03
         description: "Configurar WebSocketConfig: endpoint /ws con STOMP over SockJS"
-        status: TODO
+        status: DONE
         owner: backend-team
       - id: BE-04
         description: "DiagramEventHandler: recibir eventos y hacer broadcast a /topic/policy/{policyId}"
+        status: DONE
+        owner: backend-team
+      - id: BE-29
+        description: "Actualizar modelo Policy: agregar policy_group_id, version, status (DRAFT/PUBLISHED/ARCHIVED), y collaboration_metadata"
         status: TODO
+        owner: backend-team
+      - id: BE-30
+        description: "Lógica de Versionado: Clonar política a nueva versión DRAFT. Archivar versión anterior al Publicar."
+        status: TODO
+        owner: backend-team
+      - id: BE-31
+        description: "Seguridad STOMP: interceptor para validar que el usuario pertenece a allowed_editors antes de suscribirse al canal"
+        status: TODO
+        owner: backend-team
+      - id: BE-34
+        description: "Arreglar seeder de base de datos para mapear el nombre correcto del departamento"
+        status: DONE
+        owner: backend-team
+      - id: BE-35
+        description: "Endpoints GetSharedPolicies (/shared) y GetPolicies (/me)"
+        status: DONE
         owner: backend-team
 
   - id: ff_user_lifecycle
@@ -37,10 +57,14 @@ features:
     tasks:
       - id: BE-05
         description: "Refactor User model: is_active, deactivation_reason, roles, departments"
-        status: TODO
+        status: DONE
         owner: backend-team
       - id: BE-06
         description: "API PATCH /api/users/{id}/deactivate — soft-delete"
+        status: DONE
+        owner: backend-team
+      - id: BE-26
+        description: "Implementar validaciones avanzadas en CRUD de Usuarios (RegEx, Soft-Delete, Validación de Trámites Pendientes)"
         status: TODO
         owner: backend-team
 
@@ -52,6 +76,10 @@ features:
     tasks:
       - id: BE-07
         description: "CRUD de Department: POST/GET/PUT/DELETE /api/departments"
+        status: DONE
+        owner: backend-team
+      - id: BE-27
+        description: "Actualizar CRUD de Departamentos: agregar description, validaciones al borrar, y gestión de funcionarios asignados"
         status: TODO
         owner: backend-team
 
@@ -63,7 +91,7 @@ features:
     tasks:
       - id: BE-08
         description: "API de actualización de formSchema por nodo"
-        status: TODO
+        status: DONE
         owner: backend-team
 
   - id: ff_sla_semantics
@@ -74,7 +102,7 @@ features:
     tasks:
       - id: BE-09
         description: "Cálculo de expected_end_date y due_date al instanciar y avanzar trámites"
-        status: TODO
+        status: DONE
         owner: backend-team
 
   - id: ff_manual_tramite_assignment
@@ -85,6 +113,10 @@ features:
     tasks:
       - id: BE-10
         description: "TramiteService: POST /api/processes — crear instancia"
+        status: DONE
+        owner: backend-team
+      - id: BE-32
+        description: "Propagación de policy_group_id al crear un trámite para analíticas combinadas sin JOINs"
         status: TODO
         owner: backend-team
 
@@ -96,6 +128,10 @@ features:
     tasks:
       - id: BE-11
         description: "GET /api/tasks?userId={id} y POST /api/tasks/{id}/complete"
+        status: DONE
+        owner: backend-team
+      - id: BE-33
+        description: "POST /api/tasks/{taskId}/unclaim — devolver tarea a la bandeja"
         status: TODO
         owner: backend-team
 
@@ -107,7 +143,7 @@ features:
     tasks:
       - id: BE-12
         description: "GET /api/processes/{id}/status — estado del trámite"
-        status: TODO
+        status: DONE
         owner: backend-team
 
   - id: ff_document_repository_s3
@@ -118,7 +154,7 @@ features:
     tasks:
       - id: BE-13
         description: "DocumentService.uploadToS3() y generatePresignedUrl()"
-        status: TODO
+        status: DONE
         owner: backend-team
 
   - id: ff_document_permissions_per_node
@@ -129,7 +165,7 @@ features:
     tasks:
       - id: BE-14
         description: "Validar permiso documental del nodo activo antes de operaciones"
-        status: TODO
+        status: DONE
         owner: backend-team
 
   - id: ff_document_audit_log
@@ -140,7 +176,7 @@ features:
     tasks:
       - id: BE-15
         description: "AuditLogService.log() — registrar acciones documentales"
-        status: TODO
+        status: DONE
         owner: backend-team
 
   - id: ff_collaborative_document_editing
@@ -151,11 +187,11 @@ features:
     tasks:
       - id: BE-16
         description: "Endpoint GET /api/onlyoffice/config firmado con JWT"
-        status: TODO
+        status: DONE
         owner: backend-team
       - id: BE-17
         description: "POST /api/documents/callback — Controlador del Callback de OnlyOffice (Async S3 Overwrite)"
-        status: TODO
+        status: DONE
         owner: backend-team
 
   - id: ff_customer_360_view
@@ -166,6 +202,10 @@ features:
     tasks:
       - id: BE-18
         description: "API GET /api/customers y GET /api/customers/{id}/processes"
+        status: DONE
+        owner: backend-team
+      - id: BE-28
+        description: "Actualizar visión 360: enriquecer payload de trámites de cliente con funcionario responsable e historial detallado"
         status: TODO
         owner: backend-team
 
@@ -177,11 +217,11 @@ features:
     tasks:
       - id: BE-19
         description: "API POST /api/ai/assistant — Orquestador hacia bpm-ai-service"
-        status: TODO
+        status: DONE
         owner: backend-team
       - id: BE-20
         description: "Exponer herramientas MCP (apply_diagram_operation, execute_mongo_query, etc.)"
-        status: TODO
+        status: DONE
         owner: backend-team
 
   - id: ff_analytics_dashboard
@@ -192,7 +232,7 @@ features:
     tasks:
       - id: BE-21
         description: "GET /api/analytics/kpis — aggregation MongoDB para métricas"
-        status: TODO
+        status: DONE
         owner: backend-team
 
   - id: ff_ml_predictive_engine
@@ -203,7 +243,7 @@ features:
     tasks:
       - id: BE-22
         description: "GET /api/predictions/{processId} y endpoint interno para ml-service"
-        status: TODO
+        status: DONE
         owner: backend-team
 
   - id: ff_auth_jwt
@@ -214,7 +254,7 @@ features:
     tasks:
       - id: BE-23
         description: "POST /api/auth/login, /refresh y filtros JWT en Spring Security"
-        status: TODO
+        status: DONE
         owner: backend-team
 
   - id: ff_task_reassignment
@@ -225,7 +265,7 @@ features:
     tasks:
       - id: BE-24
         description: "API POST /api/tasks/reassign — mutar masivamente assignee_id"
-        status: TODO
+        status: DONE
         owner: backend-team
 
   - id: ff_mobile_client_auth
@@ -236,5 +276,5 @@ features:
     tasks:
       - id: BE-25
         description: "API pública POST /api/auth/register exclusivo para rol CLIENTE"
-        status: TODO
+        status: DONE
         owner: backend-team

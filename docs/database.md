@@ -15,12 +15,20 @@ Este documento centraliza el diseño NoSQL oficial del proyecto FlowGov, combina
 ```json
 {
   "_id": "ObjectId",
+  "policy_group_id": "UUID-1234-5678",
   "name": "Instalación de Medidor",
   "description": "Flujo para la solicitud e instalación de medidores nuevos",
   "status": "DRAFT | PUBLISHED | ARCHIVED",
   "version": 2,
   "created_by": "ObjectId(User)",
   "created_at": "ISODate",
+  "collaboration_metadata": {
+    "allowed_editors": ["ObjectId(User_Admin1)"],
+    "original_author": { "user_id": "ObjectId(User)", "name": "Carlos Mendoza" },
+    "collaborators": [ { "user_id": "ObjectId(User)", "name": "Ana Torres", "last_edited_at": "ISODate" } ],
+    "published_by": "ObjectId(User) | null",
+    "published_at": "ISODate | null"
+  },
   "ai_metadata": {
     "intent_keywords": ["medidor", "luz", "instalación nueva", "energía"],
     "complexity_score": 5
@@ -43,6 +51,10 @@ Este documento centraliza el diseño NoSQL oficial del proyecto FlowGov, combina
         }
       ],
       "document_permission": "NONE | VIEW_ONLY | VIEW_EDIT | FULL_ACCESS",
+      "template_reference": {
+        "file_name": "Contrato_Base.docx",
+        "s3_url": "s3://flowgov-bucket/templates/Pol_V2/Contrato_Base.docx"
+      },
       "prerequisites": { "mode": "ALL | ANY", "node_ids": ["uuid-A"] }
     }
   ],
@@ -61,7 +73,8 @@ Este documento centraliza el diseño NoSQL oficial del proyecto FlowGov, combina
 
 - **Patrón Access (Lectura vs Escritura):** Alta frecuencia de lecturas por los microservicios (AI Service usa `ai_metadata` para clasificar políticas sin leer el grafo completo); muy baja frecuencia de escritura (solo al editar en DRAFT).
 - **Patrón Embedding (Embebido — 1:N Fuerte):** Se embeben `nodes`, `edges` y `form_schema` porque el diagrama completo *siempre* se lee y escribe como una sola unidad atómica. Referenciarlos exigiría N+1 consultas al cargar el editor GoJS.
-- **Patrón Document Versioning:** Las políticas `PUBLISHED` son **inmutables**. Para modificar una política publicada, se crea un nuevo documento con `version: N+1` y se archiva la anterior. Se prohíbe estrictamente el uso de campos de caducidad como `valid_until` o `expiration_date`.
+- **Patrón Document Versioning:** Las políticas `PUBLISHED` son **inmutables**. Para modificar una política publicada, se crea un nuevo documento con `version: N+1`, copiando el `policy_group_id`, y se archiva la anterior (`status: ARCHIVED`). Se prohíbe estrictamente el uso de campos de caducidad.
+- **Control de Colaboradores (`collaboration_metadata`):** Arreglo estricto de accesos (`allowed_editors`). Se valida en el WebSocket para permitir solo a administradores invitados la co-edición en `DRAFT`.
 - **Microservicio IA:** El campo `ai_metadata.intent_keywords` evita que el `bpm-ai-service` escanee el grafo completo al clasificar la política correcta desde el audio de un cliente.
 - **Índices recomendados:**
   - `{ status: 1 }` — para filtrar políticas `PUBLISHED` al iniciar trámites.
@@ -78,6 +91,7 @@ Este documento centraliza el diseño NoSQL oficial del proyecto FlowGov, combina
   "_id": "ObjectId",
   "policy_reference": {
     "policy_id": "ObjectId",
+    "policy_group_id": "UUID-1234-5678",
     "name": "Instalación de Medidor",
     "version": 2
   },
@@ -125,8 +139,8 @@ Este documento centraliza el diseño NoSQL oficial del proyecto FlowGov, combina
 **Justificación NoSQL:**
 
 - **Patrón Access:** Muy alta frecuencia de lectura y escritura. Es el documento más accedido del sistema: el panel del funcionario, el seguimiento del cliente y el motor de workflow lo consultan y modifican constantemente.
-- **Patrón Extended Reference:** Se guardan `policy_reference.name`, `policy_reference.version`, `customer.name`, `customer.email`, `department_name` y `assignee_name` directamente en el documento. Esto permite que el dashboard del funcionario se cargue con una única consulta `find()` sin ningún `$lookup`.
-- **Patrón Embedding (1:N Acotado):** Las `task_records` se embeben en la instancia. El número máximo de pasos por trámite es finito (decenas, no miles), garantizando que el documento no supere los 16MB. Además, esto asegura **Atomicidad ACID**: completar una tarea y mover el nodo activo del workflow ocurre en un único `updateOne` sin necesidad de transacciones multi-documento.
+- **Patrón Extended Reference y Computed Pattern:** Se guardan `policy_reference.name`, `policy_reference.version`, `policy_reference.policy_group_id`, `customer.name`, `customer.email`, `department_name` y `assignee_name` directamente en el documento. Esto permite búsquedas ultra-rápidas, como agrupar por `policy_group_id` para KPIs históricos sin `$lookup`.
+- **Patrón Embedding (1:N Acotado):** Las `task_records` se embeben en la instancia. El número máximo de pasos por trámite es finito (decenas, no miles), garantizando que el documento no supere los 16MB. Además, esto asegura **Atomicidad ACID**: completar una tarea y mover el nodo activo del workflow ocurre en un único `updateOne` sin necesidad de transacciones multi-documento. Y la asignación exclusiva de tareas (claim/unclaim) se logra atómicamente con `$set` (evitando condiciones de carrera y Lost Update).
 - **Visión 360:** El campo `customer.user_id` permite una consulta ultra-rápida `find({ "customer.user_id": ObjectId("...") })` para la vista de todos los trámites de un cliente sin JOINs.
 - **Índices recomendados:**
   - `{ "task_records.assignee_id": 1, "task_records.status": 1 }` — para el panel del funcionario: `GET /api/tasks?userId=...`.
@@ -237,6 +251,7 @@ Este documento centraliza el diseño NoSQL oficial del proyecto FlowGov, combina
 {
   "_id": "ObjectId",
   "name": "Área Legal",
+  "description": "Sección legal",
   "code": "LEG-01",
   "is_active": true,
   "created_at": "ISODate"
@@ -245,16 +260,19 @@ Este documento centraliza el diseño NoSQL oficial del proyecto FlowGov, combina
 // users
 {
   "_id": "ObjectId",
-  "full_name": "María Gómez",
+  "first_name": "María",
+  "last_name": "Gómez",
   "email": "maria@flowgov.com",
+  "phone": "+59171234567",
   "password_hash": "$2b$12$...",
-  "roles": ["ADMINISTRADOR", "FUNCIONARIO", "CLIENTE"],
-  "departments": [
-    { "departmentId": "ObjectId(Department)", "name": "Departamento Técnico" }
-  ],
+  "role": "ADMINISTRADOR",
+  "department": { 
+    "id": "ObjectId(Department)", 
+    "name": "Departamento Técnico" 
+  },
   "is_active": true,
-  "deactivation_reason": null,
-  "deactivated_at": null,
+  "deactivation_reason": "Reestructuración (Motivo obligatorio al inactivar)",
+  "deactivated_at": "ISODate",
   "audit_info": {
     "last_login": "ISODate",
     "created_at": "ISODate",
@@ -265,13 +283,13 @@ Este documento centraliza el diseño NoSQL oficial del proyecto FlowGov, combina
 
 **Justificación NoSQL:**
 
-1. **Patrón Soft Delete (`is_active`):** Si María Gómez aprueba un trámite hoy y es desactivada mañana, su `ObjectId` y nombre siguen siendo válidos en los historiales de `process_instances` y en los logs de `document_audit_logs`. Los datos históricos no se corrompen.
-2. **Patrón Array of Extended Reference en `departments`:** En lugar de una colección intermedia relacional, se guarda un arreglo embebido con `dept_id` y `name`. Al guardar el `name`, el JWT se arma en el momento del login sin un `$lookup` adicional contra `departments`.
-3. **Inmutabilidad Histórica:** Si un funcionario es transferido de área, se actualiza su arreglo `departments`. Los `task_records` cerrados en el pasado **no** se alteran; ya llevan el `department_name` embebido en el momento en que fueron completados.
+1. **Patrón Soft Delete (`is_active`):** Si María Gómez aprueba un trámite hoy y es desactivada mañana (con una razón obligatoria), su `ObjectId` y nombre siguen siendo válidos en los historiales de `process_instances` y en los logs de `document_audit_logs`.
+2. **Patrón Extended Reference en `department`:** En lugar de una colección intermedia relacional, se guarda un objeto embebido con `id` y `name`. Al guardar el `name`, las respuestas de lectura y el JWT se arman en el momento del login sin un `$lookup` adicional contra `departments`.
+3. **Inmutabilidad Histórica:** Si un funcionario es transferido de área, se actualiza su `department`. Los `task_records` cerrados en el pasado **no** se alteran; ya llevan el `department_name` embebido en el momento en que fueron completados.
 4. **Índices recomendados:**
    - `{ email: 1 }` — único, para login y validación de duplicados en registro.
-   - `{ is_active: 1, "departments.dept_id": 1 }` — para listar funcionarios activos de un departamento (asignación de tareas, reasignación masiva).
-   - `{ roles: 1, is_active: 1 }` — para filtrar por rol en endpoints de gestión organizacional.
+   - `{ is_active: 1, "department.id": 1 }` — para listar funcionarios activos de un departamento (asignación de tareas).
+   - `{ role: 1, is_active: 1 }` — para filtrar por rol en endpoints de gestión organizacional.
 
 ---
 
@@ -439,7 +457,8 @@ Este documento centraliza el diseño NoSQL oficial del proyecto FlowGov, combina
 ```json
 {
   "_id": "1234567LP", // Mapeo directo del CI del Cliente (String para soportar extensiones de ciudades)
-  "fullname": "Juan Pérez Gómez",
+  "first_name": "Juan",
+  "last_name": "Pérez Gómez",
   "phone": "+59171234567",
   "email": "juan.perez@email.com",
   "password": "$2a$10$R9habXvEx... [Hash Bcrypt]", 

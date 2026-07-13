@@ -27,17 +27,18 @@
 
 #### 📖 HISTORIA DE USUARIO
 
-*Como Administrador, quiero editar perfiles, asignar/revocar múltiples roles simultáneamente, reasignar departamentos y desactivar (soft-delete) cuentas sin eliminar físicamente sus registros, para mantener intacta la auditoría documental y el historial de trámites pasados.*
+*Como Administrador, quiero crear perfiles, editar roles (Funcionario o Administrador), reasignar departamentos y desactivar (soft-delete) cuentas sin eliminar físicamente sus registros, para mantener intacta la auditoría documental y el historial de trámites pasados.*
 
 #### 📋 CRITERIOS DE ACEPTACIÓN (DoD)
 
-- [ ] **Flujo Principal 1 (Roles):** El administrador puede asignar y revocar múltiples roles (ej. Administrador y Funcionario simultáneamente).
-- [ ] **Flujo Principal 2 (Departamentos):** El administrador puede reasignar a un funcionario de un departamento a otro.
-- [ ] **Flujo Principal 3 (Desactivación):** El administrador puede desactivar a un funcionario (Soft-Delete) asegurando que el flag \`is_active\` pase a \`false\` y no se elimine físicamente para no romper las auditorías ni historiales de trámites cerrados.
+- [ ] **Creación (Create):** El usuario se crea con nombre, apellido, correo, teléfono, contraseña, rol ("Funcionario" o "Administrador") y estado por defecto en Activo. Validación mediante RegEx para el formato del correo. Un usuario no puede crearse sin rol.
+- [ ] **Lectura (Read):** Se muestra lista con id, nombre, apellido, correo, teléfono, departamento (id y nombre), rol y estado.
+- [ ] **Actualización (Update y UpdateRole):** Se permite modificar todos los datos personales y el rol. Al reasignar el departamento (`departamento(id)`), se valida estrictamente que el funcionario **no tenga ningún trámite en proceso o pendiente**.
+- [ ] **Baja y Soft-Delete (Delete y UpdateState):** La eliminación o cambio a Inactivo es un soft-delete. Es **obligatorio** ingresar una razón de la baja. Se valida que **no tenga trámites asignados o pendientes**; si los tiene, se rechaza la desactivación.
 
 #### 🛠️ TASKS A IMPLEMENTAR (Macro)
 
-- [ ] **Backend:** Refactor del CRUD de usuarios soportando \`is_active: false\`. Inyección en los endpoints de asignación para que ignoren usuarios inactivos.
+- [ ] **Backend:** Refactor del CRUD de usuarios soportando validaciones de asignación de trámites activos y razón de baja obligatoria.
 - [ ] **Frontend:** Panel de administración de usuarios avanzado. Visualización de estado (Activo/Inactivo). Modal de desactivación con campo de justificación.
 
 ---
@@ -53,9 +54,14 @@
 
 #### 📋 CRITERIOS DE ACEPTACIÓN (DoD)
 
-- [ ] **Flujo Principal:** Dos o más administradores abren el mismo diagrama. Los cambios de uno se reflejan en tiempo real en la pantalla de los demás sin necesidad de recargar.
-- [ ] **Flujo Alternativo:** Si hay conflicto de edición simultánea (dos usuarios mueven el mismo nodo al mismo tiempo), el sistema aplica "last-write-wins" o muestra indicador de conflicto con resolución manual.
-- [ ] **Restricción No Funcional:** Latencia de sincronización menor a 500ms. Cada usuario conectado debe ver un cursor/indicador de presencia del otro.
+
+- [x] **Flujo de Publicación:** Solo el rol "Administrador" puede crear, editar o eliminar diagramas en estado `DRAFT`.
+- [ ] **Versionado de Políticas:** Al publicar, la política es inmutable (`PUBLISHED`). Se puede clonar a una nueva versión (`DRAFT`), y al publicarla la anterior pasa a `ARCHIVED`.
+- [x] **Almacenamiento:** El diseño del diagrama se serializa y guarda en la colección `policies` de MongoDB.
+- [x] **Concurrencia en Tiempo Real:** Las ediciones en el diagrama (mover nodos, cambiar propiedades) se sincronizan en vivo entre los administradores conectados utilizando **WebSockets (STOMP)**.
+- [ ] **Seguridad de Colaboración:** Solo administradores explícitamente invitados (`allowed_editors`) pueden conectarse al WebSocket.
+- [x] **Prevención de Conflictos:** El modelo en MongoDB se actualiza en bloque al presionar "Guardar" o periódicamente según el último estado en memoria.
+- [ ] **Presencia Visual:** Los administradores ven "burbujas de avatar" de los demás usuarios conectados a la política.
 
 #### 🛠️ TASKS A IMPLEMENTAR (Macro)
 
@@ -74,18 +80,19 @@
 
 #### 📖 HISTORIA DE USUARIO
 
-*Como Administrador, quiero cargar y gestionar los departamentos de la organización y asignar funcionarios a cada uno, para luego poder usarlos como responsables dentro del diseño de políticas de negocio.*
+*Como Administrador, quiero gestionar los departamentos de la organización (con nombre y descripción) y actualizar los funcionarios asignados a cada uno, para poder usarlos dentro del diseño de políticas de negocio.*
 
 #### 📋 CRITERIOS DE ACEPTACIÓN (DoD)
 
-- [ ] **Flujo Principal:** El administrador puede crear, editar y eliminar departamentos. Puede asignar uno o más funcionarios (usuarios del sistema) a cada departamento.
-- [ ] **Flujo Alternativo:** Si se intenta eliminar un departamento que ya está referenciado en una política activa, el sistema muestra advertencia y bloquea el borrado hasta que la política sea revisada.
-- [ ] **Restricción No Funcional:** Un funcionario puede pertenecer a más de un departamento.
+- [ ] **Creación (Create) y Lectura (Read):** Se puede crear un departamento con Nombre y Descripción. Al consultar, retorna id, nombre, descripción y un array de `funcionarios_asignados`. Si no tiene funcionarios, retorna un array vacío `[]`.
+- [ ] **Actualización (Update):** Modificación del Nombre y la Descripción.
+- [ ] **Baja y Soft-Delete (Delete):** La eliminación cambia el estado a Inactivo (soft-delete). **Restricción:** Solo se puede eliminar un departamento si **no tiene funcionarios asignados**.
+- [ ] **Gestión de Funcionarios (UpdateFunctionaries):** Permite actualizar/reasignar funcionarios asignados. La lista muestra id, nombre, apellido y correo. Para reasignar, se elige un funcionario de los **disponibles** (no debe listar a los que ya están asignados a un departamento, solo funcionarios sin asignar).
 
 #### 🛠️ TASKS A IMPLEMENTAR (Macro)
 
-- [ ] **Backend:** CRUD para entidades `Departamento` y `Funcionario`. Relación muchos-a-muchos entre ambos. Validación de referencias en políticas activas antes de borrar.
-- [ ] **Frontend:** Pantalla de administración organizacional con ABM de departamentos y asignación de funcionarios.
+- [ ] **Backend:** CRUD para entidades `Departamento`. Endpoints específicos para reasignación de funcionarios. Validación de `funcionarios_asignados` al eliminar.
+- [ ] **Frontend:** Pantalla de administración organizacional con ABM de departamentos y tabla de asignación de funcionarios disponibles.
 
 ---
 
@@ -147,7 +154,7 @@
 
 #### 🛠️ TASKS A IMPLEMENTAR (Macro)
 
-- [ ] **Backend:** Motor de workflow (WorkflowEngine): instanciar trámite desde una política, calcular nodo actual, ejecutar transiciones (secuencial, condicional, paralelo, iterativo). Servicio `TramiteService`.
+- [ ] **Backend:** Motor de workflow (WorkflowEngine): instanciar trámite desde una política, propaga el `policy_group_id` para analíticas combinadas, calcular nodo actual, ejecutar transiciones. Servicio `TramiteService`.
 - [ ] **Frontend:** Componente `nuevo-proceso` para selección de política y registro de cliente.
 
 ---
@@ -163,7 +170,7 @@
 
 #### 📋 CRITERIOS DE ACEPTACIÓN (DoD)
 
-- [ ] **Flujo Principal:** Al iniciar sesión, el funcionario ve su panel con actividades codificadas por estado (pendiente, en curso, completado). Puede buscar si el cliente tiene un trámite pendiente en su departamento. Si lo tiene, abre la actividad, llena los datos del cliente y el formulario del trámite, y la marca como completada. Al completar, el sistema le indica si el trámite finalizó o si el cliente debe dirigirse a otro departamento.
+- [ ] **Flujo Principal:** Al iniciar sesión, el funcionario ve su panel con actividades codificadas por estado (pendiente, en curso, completado). Puede buscar si el cliente tiene un trámite pendiente en su departamento. Si lo tiene, abre la actividad, llena los datos del cliente y el formulario del trámite, y la marca como completada. Al completar, el sistema le indica si el trámite finalizó o si el cliente debe dirigirse a otro departamento. Adicionalmente, el funcionario puede liberar una tarea en progreso (UNCLAIM) devolviéndola a la bandeja general del departamento.
 - [ ] **Flujo Alternativo:** El funcionario recibe una notificación en tiempo real cuando llega una nueva actividad a su cola (sin necesidad de recargar la página).
 - [ ] **Restricción No Funcional:** El funcionario nunca ve el diagrama de actividades completo; solo ve sus tareas asignadas y el formulario de su nodo.
 
@@ -211,7 +218,7 @@
 
 - [ ] **Flujo Principal:** El funcionario, desde su actividad en el trámite, puede subir uno o más documentos. El sistema los almacena en AWS S3 y los asocia al trámite. Cualquier nodo con permisos puede visualizarlos.
 - [ ] **Flujo Alternativo:** Si el nodo actual no tiene permisos para ver documentos (configurado en la política), el sistema no muestra la sección documental a ese funcionario.
-- [ ] **Restricción No Funcional:** Cada trámite tiene su propio repositorio aislado (no hay un repositorio global por política). Los documentos pueden ser de cualquier formato estándar (PDF, DOCX, PNG, JPG, etc.). El almacenamiento es en AWS S3 real, no local ni GridFS.
+- [ ] **Restricción No Funcional:** Cada trámite tiene su propio repositorio aislado en S3. En el momento de inicio del trámite (t=0), el sistema aplica **Eager Provisioning**, clonando automáticamente a S3 cualquier documento base (`template_reference`) definido en los nodos de la política, para garantizar Fail-Fast.
 
 #### 🛠️ TASKS A IMPLEMENTAR (Macro)
 
@@ -296,15 +303,18 @@
 
 #### 📖 HISTORIA DE USUARIO
 
-*Como administrador/atención al cliente, quiero una vista centralizada donde pueda buscar un cliente específico, ver sus datos de contacto y listar el estado en tiempo real de todos los trámites que ha iniciado o completado.*
+*Como administrador/atención al cliente, quiero una vista centralizada donde pueda buscar un cliente específico, ver sus datos (nombre, apellido, correo, teléfono) y listar todos los procesos (trámites) asignados al cliente.*
 
 #### 📋 CRITERIOS DE ACEPTACIÓN (DoD)
 
-- [ ] **Flujo Principal:** Se presenta una tabla maestra de clientes. Al expandir un cliente, se muestra una sub-tabla con el identificador de cada trámite, estado (pendiente, en proceso, completado) y su SLA (\`expected_end_date\`).
-- [ ] **Flujo Alternativo:** Si el cliente no tiene trámites, se muestra un mensaje indicando que no hay historial.
+- [ ] **Lectura de Procesos del Cliente (ReadProcessUser):** Se obtienen los datos del cliente: `id`, `nombre`, `apellido`, `correo`, `telefono`, y sus `tramites`.
+- [ ] **Detalle de Trámites:** Dentro de `tramites` se listan todos los procesos (en proceso, pendientes y terminadas). Se muestra el **funcionario asignado a cada trámite**, independientemente del estado actual del proceso.
 - [ ] **Restricción No Funcional:** La consulta debe ser ultra-rápida utilizando el patrón Extended Reference en \`process_instances\`.
 
----
+#### 🛠️ TASKS A IMPLEMENTAR (Macro)
+
+- [ ] **Backend:** Endpoint que integre la información del cliente con el estado completo e historial de sus `process_instances`, incluyendo el responsable actual/histórico.
+- [ ] **Frontend:** Interfaz de visión de cliente con listado estructurado de sus trámites y responsables.
 
 ## 🏢 ÉPICA 5: Asistente Inteligente Unificado (Voz y Lenguaje Natural)
 
@@ -345,7 +355,7 @@
 #### 📋 CRITERIOS DE ACEPTACIÓN (DoD)
 
 - [ ] **Seguridad Estricta (RBAC):** Las vistas de dashboards, métricas y reportes (incluyendo NL) están **ABSOLUTAMENTE BLOQUEADAS** a funcionarios y clientes mediante `@PreAuthorize` en Spring Boot y Guards en Angular. Solo cargan si el JWT posee `ROLE_ADMINISTRADOR`.
-- [ ] **Flujo Principal:** El administrador accede al dashboard y visualiza métricas como: tiempo promedio de atención por nodo, nodos con mayor tiempo de espera (cuellos de botella), trámites activos vs completados.
+- [ ] **Flujo Principal:** El administrador accede al dashboard y visualiza métricas como: tiempo promedio de atención por nodo, nodos con mayor tiempo de espera (cuellos de botella), trámites activos vs completados. La agregación de métricas generales debe realizarse agrupando por `policy_group_id` (propagado al trámite) para contabilizar trámites históricamente independientemente de su versión actual.
 - [ ] **Flujo Alternativo:** Si no hay suficientes datos históricos, el dashboard muestra un estado vacío.
 - [ ] **Restricción No Funcional:** Los criterios, métricas y KPIs son definidos por el equipo.
 

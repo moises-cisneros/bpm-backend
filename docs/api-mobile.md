@@ -1,147 +1,85 @@
-# Contrato API: Clientes y Mobile (bpm-mobile-flutter ↔ bpm-backend)
+# API Mobile (Flutter)
 
-Este documento especifica el contrato de la API para la aplicación móvil en Flutter.
+### GET /api/v1/customers/{id}/processes
 
----
+- **Controller:** CustomerController.java
+- **Method:** getCustomesrProcesses
+- **Roles:** `hasRole('ADMIN')`
 
-## 1. Autenticación y Registro
+### GET /api/v1/processes/{id}/status
 
-### `POST /api/v1/auth/register`
+- **Controller:** ProcessController.java
+- **Method:** getProcessStatus
+- **Roles:** `Public`
 
-**Propósito:** Auto-registro exclusivo para nuevos ciudadanos/clientes.
+### POST /api/v1/processes
 
-- **Seguridad:** Pública (No requiere JWT).
-- **Request Body:**
+- **Controller:** ProcessController.java
+- **Method:** startProcess
+- **Roles:** `Public`
 
-  ```json
-  {
-    "fullName": "Juan Pérez",
-    "email": "juan@example.com",
-    "password": "Password123!"
-  }
-  ```
+### GET /api/v1/tasks/available
 
-- **Response (201 Created):**
+- **Controller:** WorkflowController.java
+- **Method:** getAvailableTasks
+- **Roles:** `Public`
 
-  ```json
-  {
-    "message": "Cuenta creada exitosamente.",
-    "email": "juan@example.com",
-    "fullName": "Juan Pérez",
-    "role": "ROLE_CLIENTE"
-  }
-  ```
+### GET /api/v1/tasks/assigned
 
-### `POST /api/v1/auth/login`
+- **Controller:** WorkflowController.java
+- **Method:** getAssignedTasks
+- **Roles:** `Public`
 
-**Propósito:** Iniciar sesión y obtener JWT y Refresh Token.
+### GET /api/v1/tasks/completed
 
-- **Seguridad:** Pública.
-- **Request Body:**
+- **Controller:** WorkflowController.java
+- **Method:** getCompletedTasks
+- **Roles:** `hasAnyRole('FUNCIONARIO', 'ADMIN')`
 
-  ```json
-  {
-    "email": "juan@example.com",
-    "password": "Password123!"
-  }
-  ```
+### GET /api/v1/tasks/{taskId}
 
-- **Response (200 OK):**
+- **Controller:** WorkflowController.java
+- **Method:** getTaskDetail
+- **Roles:** `hasAnyRole('FUNCIONARIO', 'ADMIN')`
 
-  ```json
-  {
-    "token": "eyJhbG...",
-    "refreshToken": "uuid-v4",
-    "email": "juan@example.com",
-    "roles": ["ROLE_CLIENTE"],
-    "fullName": "Juan Pérez"
-  }
-  ```
+### POST /api/v1/tasks/{taskId}/claim
 
----
+- **Controller:** WorkflowController.java
+- **Method:** claimTask
+- **Roles:** `Public`
 
-## 2. Trámites y Seguimiento
+### POST /api/v1/tasks/{taskId}/unclaim
 
-### `POST /api/v1/processes`
+- **Controller:** WorkflowController.java
+- **Method:** unclaimTask
+- **Roles:** `Public`
 
-**Propósito:** Iniciar un nuevo trámite desde la app móvil.
+### PATCH /api/v1/tasks/{taskId}/complete
 
-- **Seguridad:** JWT (`ROLE_CLIENTE` o `ROLE_FUNCIONARIO`).
-- **Request Body:**
+- **Controller:** WorkflowController.java
+- **Method:** completeTask
+- **Roles:** `Public`
 
-  ```json
-  {
-    "policyId": "uuid-politica",
-    "clientData": {
-      "name": "Juan Pérez",
-      "phone": "555-1234"
-    }
-  }
-  ```
+### GET /api/v1/tasks/admin/kpi
 
-- **Response (201 Created):** Retorna el ID del nuevo trámite (`ProcessInstance`).
+- **Controller:** WorkflowController.java
+- **Method:** getAdminTasksKpi
+- **Roles:** `hasAnyRole('FUNCIONARIO', 'ADMIN')`
 
-### `GET /api/v1/processes/{id}/status`
+### POST /api/v1/tasks/{taskId}/reassign
 
-**Propósito:** Seguimiento de estado de un trámite por el cliente.
+- **Controller:** WorkflowController.java
+- **Method:** reassignTask
+- **Roles:** `hasRole('ADMIN')`
 
-- **Seguridad:** JWT (`ROLE_CLIENTE`, debe ser el propietario del trámite).
-- **Response (200 OK):**
+### GET /api/v1/tasks/pending
 
-  ```json
-  {
-    "processInstanceId": "ObjectId",
-    "policyName": "Instalación de Medidor",
-    "status": "ACTIVE",
-    "startDate": "2026-06-08T10:00:00Z",
-    "activeNodes": ["uuid-nodo-actual"],
-    "history": [
-      {
-        "nodeName": "Recepción",
-        "status": "COMPLETED",
-        "completedAt": "2026-06-08T10:30:00Z"
-      }
-    ]
-  }
-  ```
+- **Controller:** WorkflowController.java
+- **Method:** getPendingTasksByUser
+- **Roles:** `Public`
 
----
+### POST /api/v1/tasks/bulk-reassign
 
-## 3. Gestión de Tareas (Para Funcionarios en Campo)
-
-### `GET /api/v1/tasks/assigned`
-
-**Propósito:** Obtener tareas asignadas al funcionario autenticado.
-
-- **Seguridad:** JWT (`ROLE_FUNCIONARIO`).
-- **Response (200 OK):** Lista de tareas `PENDING` o `IN_PROGRESS`.
-
-### `POST /api/v1/tasks/{taskId}/complete`
-
-**Propósito:** Completar una tarea y subir formulario/audio.
-
-- **Seguridad:** JWT (`ROLE_FUNCIONARIO`).
-- **Request Body:**
-
-  ```json
-  {
-    "formData": {
-      "observaciones": "Visita completada satisfactoriamente",
-      "lectura": 1500
-    }
-  }
-  ```
-
-- **Response (200 OK):** Confirma la transición del nodo en el motor de workflow.
-
----
-
-## 4. Gestión Documental
-
-### `POST /api/v1/documents/upload`
-
-**Propósito:** Subir documento respaldatorio desde el dispositivo móvil (foto, PDF) y adjuntarlo al trámite.
-
-- **Seguridad:** JWT (`ROLE_FUNCIONARIO`).
-- **Request (Multipart):** `file`, `processInstanceId`, `nodeId`.
-- **Response (201 Created):** Retorna la metadata del documento guardado.
+- **Controller:** WorkflowController.java
+- **Method:** bulkReassign
+- **Roles:** `Public`
