@@ -1,6 +1,6 @@
 package com.software.bpm_backend.workflow.infrastructure.web;
 
-import com.software.bpm_backend.workflow.application.dto.Client360Response;
+import com.software.bpm_backend.workflow.application.dto.ClientResponse;
 import com.software.bpm_backend.workflow.application.dto.ClientProcessResponse;
 import com.software.bpm_backend.workflow.application.usecase.CustomerUseCase;
 import lombok.RequiredArgsConstructor;
@@ -19,7 +19,7 @@ public class CustomerController {
 
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<List<Client360Response>> getCustomers() {
+    public ResponseEntity<List<ClientResponse>> getCustomers() {
         return ResponseEntity.ok(customerUseCase.getClients360View());
     }
 

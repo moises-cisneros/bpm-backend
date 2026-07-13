@@ -6,7 +6,7 @@ import java.util.List;
 
 @Data
 @Builder
-public class Client360Response {
+public class ClientResponse {
     private String id;
     private String firstName;
     private String lastName;

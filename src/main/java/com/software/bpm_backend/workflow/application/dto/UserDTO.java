@@ -14,16 +14,9 @@ import java.util.List;
 @Builder
 public class UserDTO {
     private String id;
-    @com.fasterxml.jackson.annotation.JsonProperty("correo")
     private String email;
-    
-    @com.fasterxml.jackson.annotation.JsonProperty("nombre")
     private String firstName;
-    
-    @com.fasterxml.jackson.annotation.JsonProperty("apellido")
     private String lastName;
-    
-    @com.fasterxml.jackson.annotation.JsonProperty("telefono")
     private String phone;
     
     @com.fasterxml.jackson.annotation.JsonIgnore

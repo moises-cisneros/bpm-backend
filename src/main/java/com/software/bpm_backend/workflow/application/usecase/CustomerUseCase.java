@@ -1,8 +1,7 @@
 package com.software.bpm_backend.workflow.application.usecase;
 
-import com.software.bpm_backend.workflow.application.dto.Client360Response;
+import com.software.bpm_backend.workflow.application.dto.ClientResponse;
 import com.software.bpm_backend.workflow.application.dto.ClientProcessResponse;
-import com.software.bpm_backend.workflow.domain.model.InstanceStatus;
 import com.software.bpm_backend.workflow.domain.model.ProcessInstance;
 import com.software.bpm_backend.workflow.domain.model.SystemUser;
 import com.software.bpm_backend.workflow.domain.model.UserRole;
@@ -22,7 +21,7 @@ public class CustomerUseCase {
     private final UserRepository userRepository;
     private final ProcessInstanceRepository processInstanceRepository;
 
-    public List<Client360Response> getClients360View() {
+    public List<ClientResponse> getClients360View() {
         return userRepository.findAll().stream()
                 .filter(user -> user.getRole() == UserRole.ROLE_CLIENTE)
                 .map(this::buildClient360Response)
@@ -36,7 +35,7 @@ public class CustomerUseCase {
                 .collect(Collectors.toList());
     }
 
-    private Client360Response buildClient360Response(SystemUser user) {
+    private ClientResponse buildClient360Response(SystemUser user) {
         List<ProcessInstance> processes = processInstanceRepository.findAll().stream()
                 .filter(pi -> pi.getCustomer() != null && user.getId().equals(pi.getCustomer().getUserId()))
                 .collect(Collectors.toList());
@@ -45,7 +44,7 @@ public class CustomerUseCase {
                 .map(this::toProcessResponse)
                 .collect(Collectors.toList());
 
-        return Client360Response.builder()
+        return ClientResponse.builder()
                 .id(user.getId())
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
