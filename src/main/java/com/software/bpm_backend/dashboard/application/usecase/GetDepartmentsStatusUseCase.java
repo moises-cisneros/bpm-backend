@@ -63,7 +63,7 @@ public class GetDepartmentsStatusUseCase {
             List<SystemUser> users,
             Set<String> assignedUsers) {
         return users.stream()
-                .filter(user -> user.getDepartment() != null && user.getDepartment().getDeptId().equals(department.getId()))
+                .filter(user -> user.getDepartment() != null && department.getId().equals(user.getDepartment().getDeptId()))
                 .map(user -> DepartmentUserStatusResponse.builder()
                         .userId(user.getId())
                         .email(user.getEmail())

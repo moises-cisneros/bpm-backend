@@ -50,6 +50,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
     private final com.software.bpm_backend.policy.infrastructure.persistence.PolicyRepository policyRepository;
+    private final com.software.bpm_backend.workflow.infrastructure.persistence.UserRepository userRepository;
 
     @Override
     public int getOrder() {
@@ -171,12 +172,18 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
 
             UserDetails userDetails = userDetailsService.loadUserByUsername(subject);
 
-            // Cachear departmentId en session attributes para uso posterior
-            // (p.ej., logging en validateTicketSubscription).
+            // Cachear departmentId y userId en session attributes para uso posterior
             String departmentId = jwtService.extractClaim(
                     token, claims -> claims.get(SESSION_DEPARTMENT_KEY, String.class));
-            if (accessor.getSessionAttributes() != null && departmentId != null) {
-                accessor.getSessionAttributes().put(SESSION_DEPARTMENT_KEY, departmentId);
+            String userId = jwtService.extractClaim(
+                    token, claims -> claims.get("userId", String.class));
+            if (accessor.getSessionAttributes() != null) {
+                if (departmentId != null) {
+                    accessor.getSessionAttributes().put(SESSION_DEPARTMENT_KEY, departmentId);
+                }
+                if (userId != null) {
+                    accessor.getSessionAttributes().put("userId", userId);
+                }
             }
 
             return new UsernamePasswordAuthenticationToken(
@@ -260,6 +267,9 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
         }
 
         String policyId = destination.substring(prefixLength);
+        if (policyId.contains("/")) {
+            policyId = policyId.substring(0, policyId.indexOf("/"));
+        }
 
         // Extract userId from JWT
         String userId = null;
@@ -274,8 +284,23 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
             }
         }
 
+        if (userId == null && accessor.getSessionAttributes() != null) {
+            Object userIdObj = accessor.getSessionAttributes().get("userId");
+            if (userIdObj != null) {
+                userId = String.valueOf(userIdObj);
+            }
+        }
+
         if (userId == null) {
-            throw new IllegalArgumentException("WebSocket: Token no contiene userId");
+            log.debug("[STOMP SUBSCRIBE] userId no encontrado en headers/session, buscando en BD para {}", auth.getName());
+            com.software.bpm_backend.workflow.domain.model.SystemUser user = userRepository.findByEmail(auth.getName()).orElse(null);
+            if (user != null) {
+                userId = user.getId();
+            }
+        }
+
+        if (userId == null) {
+            throw new IllegalArgumentException("WebSocket: No se pudo determinar el userId para la conexión.");
         }
 
         com.software.bpm_backend.policy.domain.model.Policy policy = policyRepository.findById(policyId)
@@ -283,9 +308,10 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
 
         if (policy.getCollaborationMetadata() == null || 
             policy.getCollaborationMetadata().getAllowedEditors() == null || 
-            !policy.getCollaborationMetadata().getAllowedEditors().contains(userId)) {
+            !(policy.getCollaborationMetadata().getAllowedEditors().contains(userId) || 
+              policy.getCollaborationMetadata().getAllowedEditors().contains(auth.getName()))) {
             
-            log.warn("[STOMP SUBSCRIBE] Suscripción rechazada: usuario '{}' no está en allowedEditors de la política '{}'", userId, policyId);
+            log.warn("[STOMP SUBSCRIBE] Suscripción rechazada: usuario '{}' ({}) no está en allowedEditors de la política '{}'", userId, auth.getName(), policyId);
             throw new IllegalArgumentException("WebSocket: No eres colaborador de esta política.");
         }
 

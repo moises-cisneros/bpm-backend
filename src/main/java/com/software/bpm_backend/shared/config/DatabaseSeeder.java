@@ -201,30 +201,45 @@ public class DatabaseSeeder implements ApplicationRunner {
                         return;
                 }
 
+                String adminId = userRepository.findByEmail("admin@bpm.com").map(SystemUser::getId).orElse("admin@bpm.com");
+
                 com.software.bpm_backend.policy.domain.model.Policy policy = com.software.bpm_backend.policy.domain.model.Policy.builder()
                         .policyGroupId(java.util.UUID.randomUUID().toString())
                         .name("Política de Inspección Técnica")
                         .description("Flujo estándar de inspección de campo y medición")
                         .version(1)
                         .status(com.software.bpm_backend.policy.domain.model.PolicyStatus.PUBLISHED)
-                        .createdBy("admin@bpm.com")
+                        .createdBy(adminId)
                         .createdAt(java.time.Instant.now())
                         .collaborationMetadata(
                                 com.software.bpm_backend.policy.domain.model.CollaborationMetadata.builder()
                                         .originalAuthor(com.software.bpm_backend.policy.domain.model.CollaborationMetadata.AuthorInfo.builder()
-                                                .userId("admin@bpm.com")
+                                                .userId(adminId)
                                                 .name("Administrador Global")
                                                 .build())
-                                        .allowedEditors(java.util.List.of("admin@bpm.com"))
-                                        .publishedBy("admin@bpm.com")
+                                        .allowedEditors(java.util.List.of(adminId))
+                                        .publishedBy(adminId)
                                         .publishedAt(java.time.Instant.now())
                                         .build()
                         )
                         .nodes(java.util.List.of(
                                 com.software.bpm_backend.policy.domain.model.Node.builder()
+                                        .id("lane-medicion")
+                                        .type(com.software.bpm_backend.policy.domain.model.NodeType.SWIMLANE)
+                                        .label("Medición")
+                                        .departmentId(deptIdByName.get("Medición"))
+                                        .build(),
+                                com.software.bpm_backend.policy.domain.model.Node.builder()
+                                        .id("lane-tecnico")
+                                        .type(com.software.bpm_backend.policy.domain.model.NodeType.SWIMLANE)
+                                        .label("Técnico")
+                                        .departmentId(deptIdByName.get("Técnico"))
+                                        .build(),
+                                com.software.bpm_backend.policy.domain.model.Node.builder()
                                         .id("node-start")
                                         .type(com.software.bpm_backend.policy.domain.model.NodeType.START)
                                         .departmentId(deptIdByName.get("Medición"))
+                                        .group("lane-medicion")
                                         .build(),
                                 com.software.bpm_backend.policy.domain.model.Node.builder()
                                         .id("node-1")
@@ -234,11 +249,13 @@ public class DatabaseSeeder implements ApplicationRunner {
                                         .departmentName("Técnico")
                                         .actionType(com.software.bpm_backend.policy.domain.model.ActionType.FORM)
                                         .documentPermission(com.software.bpm_backend.policy.domain.model.DocumentPermission.VIEW_EDIT)
+                                        .group("lane-tecnico")
                                         .build(),
                                 com.software.bpm_backend.policy.domain.model.Node.builder()
                                         .id("node-end")
                                         .type(com.software.bpm_backend.policy.domain.model.NodeType.END)
                                         .departmentId(deptIdByName.get("Medición"))
+                                        .group("lane-medicion")
                                         .build()
                         ))
                         .edges(java.util.List.of(

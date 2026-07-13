@@ -35,10 +35,7 @@ public class SystemUser {
     /** Hash BCrypt de la contraseña. NUNCA retornar en DTO. */
     private String password;
 
-    @Field("first_name")
     private String firstName;
-
-    @Field("last_name")
     private String lastName;
 
     private String phone;
@@ -58,30 +55,25 @@ public class SystemUser {
      * Los usuarios inactivos no pueden loguearse ni asignárseles nuevas tareas.
      */
     @Builder.Default
-    @Field("is_active")
     private Boolean isActive = true;
 
     /**
      * Motivo de desactivación ingresado por el Administrador (BE-50).
      * Nulo si el usuario está activo.
      */
-    @Field("deactivation_reason")
     private String deactivationReason;
 
     /**
      * Timestamp UTC de desactivación (BE-50).
      */
-    @Field("deactivated_at")
     private Instant deactivatedAt;
 
     /**
      * Metadata de auditoría: creación y último login (BE-49).
      */
-    @Field("audit_info")
     private AuditInfo auditInfo;
 
     @Builder.Default
-    @Field("lifecycle_events")
     private List<LifecycleEvent> lifecycleEvents = new ArrayList<>();
 
     /**
@@ -91,10 +83,7 @@ public class SystemUser {
     @Setter
     @Builder
     public static class AuditInfo {
-        @Field("created_at")
         private Instant createdAt;
-
-        @Field("last_login")
         private Instant lastLogin;
     }
 
@@ -102,10 +91,7 @@ public class SystemUser {
     @Setter
     @Builder
     public static class DepartmentRef {
-        @Field("dept_id")
         private String deptId;
-
-        @Field("name")
         private String name;
     }
 
@@ -113,19 +99,10 @@ public class SystemUser {
     @Setter
     @Builder
     public static class LifecycleEvent {
-        @Field("event_type")
-        private String eventType; // ROLE_CHANGE, DEPT_TRANSFER, DEACTIVATION, ACTIVATION
-
-        @Field("timestamp")
+        private String eventType;
         private Instant timestamp;
-
-        @Field("previous_value")
         private String previousValue;
-
-        @Field("new_value")
         private String newValue;
-
-        @Field("performed_by")
         private String performedBy;
     }
 

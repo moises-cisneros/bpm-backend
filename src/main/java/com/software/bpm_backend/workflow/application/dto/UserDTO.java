@@ -19,30 +19,12 @@ public class UserDTO {
     private String lastName;
     private String phone;
     
-    @com.fasterxml.jackson.annotation.JsonIgnore
     private UserRole role;
     
-    @com.fasterxml.jackson.annotation.JsonProperty("departamento")
     private com.software.bpm_backend.workflow.domain.model.SystemUser.DepartmentRef department;
     
-    @com.fasterxml.jackson.annotation.JsonIgnore
+    @com.fasterxml.jackson.annotation.JsonProperty("isActive")
     private boolean isActive;
-    
-    @com.fasterxml.jackson.annotation.JsonProperty("rol")
-    public String getRol() {
-        if (role == null) return "DESCONOCIDO";
-        return switch (role) {
-            case ROLE_ADMIN -> "ADMINISTRADOR";
-            case ROLE_FUNCIONARIO -> "FUNCIONARIO";
-            case ROLE_CLIENTE -> "CLIENTE";
-            default -> role.name();
-        };
-    }
-    
-    @com.fasterxml.jackson.annotation.JsonProperty("estado")
-    public String getEstado() {
-        return isActive ? "ACTIVO" : "INACTIVO";
-    }
     
     @com.fasterxml.jackson.annotation.JsonProperty("pendingTasksCount")
     public int getPendingTasksCount() {
