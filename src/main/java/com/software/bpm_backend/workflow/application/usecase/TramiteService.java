@@ -62,6 +62,7 @@ public class TramiteService {
         ProcessInstance instance = ProcessInstance.builder()
                 .policy(ProcessInstance.PolicyRef.builder()
                         .policyId(policy.getId())
+                        .policyGroupId(policy.getPolicyGroupId())
                         .version(policy.getVersion() != null ? policy.getVersion() : 1)
                         .name(policy.getName())
                         .build())
@@ -73,7 +74,21 @@ public class TramiteService {
                 .startDate(Instant.now())
                 .expectedEndDate(Instant.now().plusSeconds(60L * 60L * 24L * 7L))
                 .taskRecords(new ArrayList<>())
+                .documents(new ArrayList<>())
                 .build();
+
+        // BE-XX: Eager Provisioning
+        policy.getNodes().forEach(n -> {
+            if (n.getTemplateReference() != null) {
+                instance.getDocuments().add(ProcessInstance.DocumentRecord.builder()
+                        .id(UUID.randomUUID().toString())
+                        .fileName(n.getTemplateReference().getFileName())
+                        .s3Url(n.getTemplateReference().getS3Url())
+                        .uploadedBy("SYSTEM")
+                        .uploadedAt(Instant.now())
+                        .build());
+            }
+        });
 
         // Encontrar nodo START
         Node startNode = policy.getNodes().stream()

@@ -55,13 +55,17 @@ public class AuthController {
          * Autentica con email + password y retorna un JWT.
          */
         @SuppressWarnings("null")
-        @PreAuthorize("permitAll()")
         @PostMapping("/login")
         public ResponseEntity<Map<String, Object>> login(
                         @Valid @RequestBody LoginRequest request) {
 
-                Authentication auth = authenticationManager.authenticate(
-                                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
+                Authentication auth;
+                try {
+                        auth = authenticationManager.authenticate(
+                                        new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
+                } catch (org.springframework.security.core.AuthenticationException e) {
+                        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Credenciales incorrectas"));
+                }
 
                 String email = auth.getName();
 
@@ -70,6 +74,7 @@ public class AuthController {
 
                 // Claims extra embebidos en el JWT para que el filter los pueda leer
                 Map<String, Object> extraClaims = new HashMap<>();
+                extraClaims.put("userId", user.getId());
                 List<String> roleNames = List.of(user.getRole().name());
                 extraClaims.put("roles", roleNames);
                 extraClaims.put("fullName", user.getFirstName() + " " + user.getLastName());
@@ -106,7 +111,6 @@ public class AuthController {
          * Registro público de nuevos clientes. EXCLUSIVO para rol CLIENTE.
          * Cualquier intento de registrar roles superiores es rechazado con 403.
          */
-        @PreAuthorize("permitAll()")
         @PostMapping("/register")
         public ResponseEntity<Map<String, Object>> register(
                         @Valid @RequestBody ClientRegisterRequest request) {
@@ -152,7 +156,6 @@ public class AuthController {
          * POST /api/v1/auth/refresh (BE-45)
          * Renueva el accessToken utilizando un refreshToken válido.
          */
-        @PreAuthorize("permitAll()")
         @PostMapping("/refresh")
         public ResponseEntity<Map<String, Object>> refresh(
                         @Valid @RequestBody RefreshRequest request) {
@@ -164,7 +167,6 @@ public class AuthController {
          * POST /api/v1/auth/logout (BE-46)
          * Invalida el refresh token provisto.
          */
-        @PreAuthorize("permitAll()")
         @PostMapping("/logout")
         public ResponseEntity<Void> logout(
                         @Valid @RequestBody RefreshRequest request) {

@@ -11,6 +11,7 @@ import com.software.bpm_backend.workflow.application.dto.ReassignTaskRequest;
 import com.software.bpm_backend.workflow.application.dto.ReassignTaskResponse;
 import com.software.bpm_backend.workflow.application.dto.TaskDetailResponse;
 import com.software.bpm_backend.workflow.application.dto.TaskSummaryResponse;
+import com.software.bpm_backend.workflow.application.dto.UnclaimTaskResponse;
 import com.software.bpm_backend.workflow.application.usecase.BulkReassignTasksUseCase;
 import com.software.bpm_backend.workflow.application.usecase.ClaimTaskUseCase;
 import com.software.bpm_backend.workflow.application.usecase.CompleteTaskUseCase;
@@ -20,6 +21,7 @@ import com.software.bpm_backend.workflow.application.usecase.GetAssignedTasksUse
 import com.software.bpm_backend.workflow.application.usecase.GetCompletedTasksUseCase;
 import com.software.bpm_backend.workflow.application.usecase.GetTaskDetailUseCase;
 import com.software.bpm_backend.workflow.application.usecase.ReassignTaskUseCase;
+import com.software.bpm_backend.workflow.application.usecase.UnclaimTaskUseCase;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -59,6 +61,7 @@ import java.util.Map;
 public class WorkflowController {
 
     private final ClaimTaskUseCase claimTaskUseCase;
+    private final UnclaimTaskUseCase unclaimTaskUseCase;
     private final GetAvailableTasksUseCase getAvailableTasksUseCase;
     private final GetAssignedTasksUseCase getAssignedTasksUseCase;
     private final GetCompletedTasksUseCase getCompletedTasksUseCase;
@@ -147,6 +150,20 @@ public class WorkflowController {
 
         ClaimTaskResponse response = claimTaskUseCase.execute(taskId, assigneeId, departmentId);
 
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Libera una tarea IN_PROGRESS devolviéndola a AVAILABLE.
+     */
+    @PostMapping("/{taskId}/unclaim")
+    @PreAuthorize("hasAnyRole('FUNCIONARIO', 'ADMIN')")
+    public ResponseEntity<UnclaimTaskResponse> unclaimTask(
+            @PathVariable String taskId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        
+        String userId = userDetails.getUsername();
+        UnclaimTaskResponse response = unclaimTaskUseCase.execute(taskId, userId);
         return ResponseEntity.ok(response);
     }
 

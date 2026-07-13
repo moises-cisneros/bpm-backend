@@ -122,6 +122,20 @@ public class Node {
     @org.springframework.data.mongodb.core.mapping.Field("document_permission")
     private DocumentPermission documentPermission = DocumentPermission.NONE;
 
+    /** Referencia a un documento base en S3 para Eager Provisioning (BE-xx). */
+    @org.springframework.data.mongodb.core.mapping.Field("template_reference")
+    private TemplateReference templateReference;
+
+    @Getter
+    @Setter
+    @Builder
+    public static class TemplateReference {
+        @org.springframework.data.mongodb.core.mapping.Field("file_name")
+        private String fileName;
+        @org.springframework.data.mongodb.core.mapping.Field("s3_url")
+        private String s3Url;
+    }
+
     /**
      * Mapa de propiedades visuales/dinámicas adicionales de GoJS.
      * Captura cualquier campo JSON desconocido enviado por el frontend

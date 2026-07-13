@@ -30,4 +30,7 @@ public interface ProcessInstanceRepository extends MongoRepository<ProcessInstan
     /** Busca instancias que tengan al menos un TaskRecord AVAILABLE para el departmentId dado. */
     @Query("{ 'task_records' : { $elemMatch : { 'status' : 'AVAILABLE', 'department.dept_id' : ?0 } } }")
     List<ProcessInstance> findAvailableTasksByDepartmentId(String departmentId);
+
+    @Query("{ 'task_records.task_id' : ?0 }")
+    java.util.Optional<ProcessInstance> findByTaskRecordsId(String taskId);
 }

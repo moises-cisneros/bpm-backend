@@ -17,9 +17,12 @@ import com.software.bpm_backend.policy.domain.model.*;
 import com.software.bpm_backend.policy.infrastructure.persistence.PolicyRepository;
 import com.software.bpm_backend.workflow.domain.model.InstanceStatus;
 import com.software.bpm_backend.workflow.domain.model.ProcessInstance;
+import com.software.bpm_backend.workflow.domain.model.SystemUser;
 import com.software.bpm_backend.workflow.domain.model.TaskRecord;
 import com.software.bpm_backend.workflow.domain.model.TaskStatus;
+import com.software.bpm_backend.workflow.domain.model.UserRole;
 import com.software.bpm_backend.workflow.infrastructure.persistence.ProcessInstanceRepository;
+import com.software.bpm_backend.workflow.infrastructure.persistence.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -42,6 +45,7 @@ public class PolicyManagementService {
     private final PolicyRepository policyRepository;
     private final ProcessInstanceRepository processInstanceRepository;
     private final PolicyGraphValidatorService policyGraphValidatorService;
+    private final UserRepository userRepository;
 
     public List<PolicySummaryResponse> listPolicies(String rawStatusFilter) {
         PolicyListStatusFilter statusFilter = PolicyListStatusFilter.fromQuery(rawStatusFilter);
@@ -55,6 +59,24 @@ public class PolicyManagementService {
 
     public List<PolicySummaryResponse> listDraftPolicies() {
         return policyRepository.findByStatus(PolicyStatus.DRAFT).stream()
+                .map(this::toSummary)
+                .sorted(Comparator.comparing(PolicySummaryResponse::getName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    public List<PolicySummaryResponse> listSharedPolicies(String email) {
+        SystemUser user = userRepository.findByEmail(email).orElse(null);
+        if (user == null) {
+            return List.of();
+        }
+        return policyRepository.findByCollaborationMetadataAllowedEditorsContaining(user.getId()).stream()
+                .map(this::toSummary)
+                .sorted(Comparator.comparing(PolicySummaryResponse::getName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    public List<PolicySummaryResponse> listMyPolicies(String createdBy) {
+        return policyRepository.findByCreatedBy(createdBy).stream()
                 .map(this::toSummary)
                 .sorted(Comparator.comparing(PolicySummaryResponse::getName, String.CASE_INSENSITIVE_ORDER))
                 .toList();
@@ -88,13 +110,29 @@ public class PolicyManagementService {
         String normalizedName = normalizeRequiredName(request.getName());
         String normalizedDescription = normalizeOptionalDescription(request.getDescription());
 
+        SystemUser author = userRepository.findByEmail(createdBy)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        CollaborationMetadata.AuthorInfo authorInfo = CollaborationMetadata.AuthorInfo.builder()
+                .userId(author.getId())
+                .name(author.getFirstName() + " " + author.getLastName())
+                .build();
+
+        CollaborationMetadata collabMeta = CollaborationMetadata.builder()
+                .allowedEditors(new ArrayList<>(List.of(author.getId())))
+                .originalAuthor(authorInfo)
+                .collaborators(new ArrayList<>())
+                .build();
+
         Policy policy = Policy.builder()
+                .policyGroupId(UUID.randomUUID().toString())
                 .name(normalizedName)
                 .description(normalizedDescription)
                 .status(PolicyStatus.DRAFT)
                 .createdBy(createdBy)
                 .createdAt(Instant.now())
                 .version(1)
+                .collaborationMetadata(collabMeta)
                 .nodes(new ArrayList<>())
                 .edges(new ArrayList<>())
                 .build();
@@ -129,7 +167,7 @@ public class PolicyManagementService {
         policyRepository.delete(policy);
     }
 
-    public PolicyPublishResponse publishPolicy(String policyId, PolicyPublishRequest request) {
+    public PolicyPublishResponse publishPolicy(String policyId, PolicyPublishRequest request, String publishedBy) {
         Policy policy = getPolicyOrThrow(policyId);
         ensureDraft(policy);
 
@@ -141,7 +179,23 @@ public class PolicyManagementService {
         Instant now = Instant.now();
         Map<String, Integer> slaConfiguration = normalizeSlaConfiguration(request.getSlaConfiguration(), policy);
 
+        // Archivar la versión anterior si existe
+        if (policy.getPolicyGroupId() != null) {
+            List<Policy> previousVersions = policyRepository.findByPolicyGroupIdAndStatus(policy.getPolicyGroupId(), PolicyStatus.PUBLISHED);
+            for (Policy prev : previousVersions) {
+                prev.setStatus(PolicyStatus.ARCHIVED);
+                policyRepository.save(prev);
+            }
+        }
+
         policy.setStatus(PolicyStatus.PUBLISHED);
+        
+        SystemUser publisher = userRepository.findByEmail(publishedBy).orElse(null);
+        if (policy.getCollaborationMetadata() != null) {
+            policy.getCollaborationMetadata().setPublishedBy(publisher != null ? publisher.getFirstName() + " " + publisher.getLastName() : publishedBy);
+            policy.getCollaborationMetadata().setPublishedAt(now);
+        }
+
         policyRepository.save(policy);
         createInitialProcessInstance(policy, now, slaConfiguration);
 
@@ -150,6 +204,77 @@ public class PolicyManagementService {
                 .status(PolicyLifecycleStatus.PUBLISHED)
                 .message("Politica publicada correctamente")
                 .build();
+    }
+
+    public PolicySummaryResponse clonePolicy(String policyId, String createdBy) {
+        Policy original = getPolicyOrThrow(policyId);
+        if (original.getStatus() != PolicyStatus.PUBLISHED) {
+            throw new IllegalArgumentException("Solo se pueden clonar políticas publicadas.");
+        }
+
+        SystemUser cloner = userRepository.findByEmail(createdBy)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        CollaborationMetadata.AuthorInfo clonerInfo = CollaborationMetadata.AuthorInfo.builder()
+                .userId(cloner.getId())
+                .name(cloner.getFirstName() + " " + cloner.getLastName())
+                .build();
+
+        CollaborationMetadata collabMeta = CollaborationMetadata.builder()
+                .allowedEditors(new ArrayList<>(List.of(cloner.getId())))
+                .originalAuthor(original.getCollaborationMetadata() != null ? original.getCollaborationMetadata().getOriginalAuthor() : clonerInfo)
+                .collaborators(new ArrayList<>())
+                .build();
+
+        Policy cloned = Policy.builder()
+                .policyGroupId(original.getPolicyGroupId())
+                .name(original.getName())
+                .description(original.getDescription())
+                .status(PolicyStatus.DRAFT)
+                .createdBy(createdBy)
+                .createdAt(Instant.now())
+                .version(original.getVersion() + 1)
+                .collaborationMetadata(collabMeta)
+                .aiMetadata(original.getAiMetadata()) // Clonar metadata IA
+                .nodes(original.getNodes() != null ? new ArrayList<>(original.getNodes()) : new ArrayList<>())
+                .edges(original.getEdges() != null ? new ArrayList<>(original.getEdges()) : new ArrayList<>())
+                .build();
+
+        Policy saved = policyRepository.save(cloned);
+        return toSummary(saved);
+    }
+
+    public void manageCollaborators(String policyId, List<String> userIdsToAdd, List<String> userIdsToRemove) {
+        Policy policy = getPolicyOrThrow(policyId);
+        ensureDraft(policy);
+
+        if (policy.getCollaborationMetadata() == null) {
+            policy.setCollaborationMetadata(CollaborationMetadata.builder().allowedEditors(new ArrayList<>()).build());
+        }
+        
+        List<String> allowed = policy.getCollaborationMetadata().getAllowedEditors();
+        if (allowed == null) {
+            allowed = new ArrayList<>();
+            policy.getCollaborationMetadata().setAllowedEditors(allowed);
+        }
+
+        if (userIdsToAdd != null) {
+            for (String uid : userIdsToAdd) {
+                SystemUser u = userRepository.findById(uid).orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado: " + uid));
+                if (u.getRole() != UserRole.ROLE_ADMIN) {
+                    throw new IllegalArgumentException("Solo administradores pueden ser invitados. Usuario: " + uid);
+                }
+                if (!allowed.contains(uid)) {
+                    allowed.add(uid);
+                }
+            }
+        }
+
+        if (userIdsToRemove != null) {
+            allowed.removeAll(userIdsToRemove);
+        }
+
+        policyRepository.save(policy);
     }
 
     private boolean matchesFilter(PolicySummaryResponse policy, PolicyListStatusFilter filter) {
@@ -378,6 +503,7 @@ public class PolicyManagementService {
         ProcessInstance instance = ProcessInstance.builder()
                 .policy(ProcessInstance.PolicyRef.builder()
                         .policyId(policy.getId())
+                        .policyGroupId(policy.getPolicyGroupId())
                         .version(policy.getVersion())
                         .name(policy.getName())
                         .build())
@@ -388,7 +514,22 @@ public class PolicyManagementService {
                 .startDate(publishedAt)
                 .endDate(expectedEndDate)
                 .taskRecords(initialTasks)
+                .documents(new ArrayList<>())
                 .build();
+
+        // Eager Provisioning
+        policy.getNodes().forEach(n -> {
+            if (n != null && n.getTemplateReference() != null) {
+                instance.getDocuments().add(ProcessInstance.DocumentRecord.builder()
+                        .id(UUID.randomUUID().toString())
+                        .fileName(n.getTemplateReference().getFileName())
+                        .s3Url(n.getTemplateReference().getS3Url())
+                        .uploadedBy("SYSTEM")
+                        .uploadedAt(publishedAt)
+                        .build());
+            }
+        });
+
         processInstanceRepository.save(instance);
     }
 

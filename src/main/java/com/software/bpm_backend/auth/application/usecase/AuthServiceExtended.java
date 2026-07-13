@@ -69,6 +69,7 @@ public class AuthServiceExtended {
                 
         // Generar nuevo JWT
         Map<String, Object> extraClaims = new HashMap<>();
+        extraClaims.put("userId", user.getId());
         List<String> roleNames = List.of(user.getRole().name());
         extraClaims.put("roles", roleNames);
         extraClaims.put("fullName", user.getFirstName() + " " + user.getLastName());

@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/customers")
+@RequestMapping("/api/v1/customers")
 @RequiredArgsConstructor
 public class CustomerController {
 
@@ -24,7 +24,7 @@ public class CustomerController {
     }
 
     @GetMapping("/{id}/processes")
-    @PreAuthorize("hasRole('ADMINISTRADOR')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<ClientProcessResponse>> getCustomerProcesses(@PathVariable String id) {
         return ResponseEntity.ok(customerUseCase.getClientProcesses(id));
     }

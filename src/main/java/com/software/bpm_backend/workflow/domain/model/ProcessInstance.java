@@ -57,12 +57,32 @@ public class ProcessInstance {
     @Field("task_records")
     private List<TaskRecord> taskRecords;
 
+    @Field("documents")
+    private List<DocumentRecord> documents;
+
+    @Getter
+    @Setter
+    @Builder
+    public static class DocumentRecord {
+        private String id;
+        @Field("file_name")
+        private String fileName;
+        @Field("s3_url")
+        private String s3Url;
+        @Field("uploaded_by")
+        private String uploadedBy;
+        @Field("uploaded_at")
+        private Instant uploadedAt;
+    }
+
     @Getter
     @Setter
     @Builder
     public static class PolicyRef {
         @Field("policy_id")
         private String policyId;
+        @Field("policy_group_id")
+        private String policyGroupId;
         private String name;
         private Integer version;
     }

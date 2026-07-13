@@ -64,6 +64,27 @@ public class PolicyController {
         return ResponseEntity.ok(response);
     }
 
+    /** Lista políticas compartidas con el usuario autenticado (colaborador). Solo ADMIN. */
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/shared")
+    public ResponseEntity<List<PolicySummaryResponse>> listSharedPolicies(
+            @AuthenticationPrincipal UserDetails userDetails) {
+        // En un caso real, el username suele ser el email y para buscar por ID se usaría un servicio
+        // Asumiremos que el frontend / jwt usan el ID o email y coinciden con la creación.
+        // Dado que se asocia por ID o email en DatabaseSeeder, pasamos username.
+        List<PolicySummaryResponse> response = policyManagementService.listSharedPolicies(userDetails.getUsername());
+        return ResponseEntity.ok(response);
+    }
+
+    /** Lista políticas creadas por el usuario autenticado. Solo ADMIN. */
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/me")
+    public ResponseEntity<List<PolicySummaryResponse>> listMyPolicies(
+            @AuthenticationPrincipal UserDetails userDetails) {
+        List<PolicySummaryResponse> response = policyManagementService.listMyPolicies(userDetails.getUsername());
+        return ResponseEntity.ok(response);
+    }
+
     /** Detalle de un borrador. Solo ADMIN. */
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/drafts/{id}")
@@ -115,9 +136,32 @@ public class PolicyController {
     @PostMapping("/{id}/publish")
     public ResponseEntity<PolicyPublishResponse> publishPolicy(
             @PathVariable String id,
-            @Valid @RequestBody PolicyPublishRequest request) {
-        PolicyPublishResponse response = policyManagementService.publishPolicy(id, request);
+            @Valid @RequestBody PolicyPublishRequest request,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        PolicyPublishResponse response = policyManagementService.publishPolicy(id, request, userDetails.getUsername());
         return ResponseEntity.ok(response);
+    }
+
+    /** Clona una política publicada a un nuevo borrador (V2). Solo ADMIN. */
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/{id}/clone")
+    public ResponseEntity<PolicySummaryResponse> clonePolicy(
+            @PathVariable String id,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        PolicySummaryResponse response = policyManagementService.clonePolicy(id, userDetails.getUsername());
+        return ResponseEntity.ok(response);
+    }
+
+    /** Añade o elimina colaboradores (administradores) a una política DRAFT. Solo ADMIN. */
+    @PreAuthorize("hasRole('ADMIN')")
+    @PostMapping("/{id}/collaborators")
+    public ResponseEntity<Void> manageCollaborators(
+            @PathVariable String id,
+            @RequestBody java.util.Map<String, List<String>> payload) {
+        List<String> add = payload.get("add");
+        List<String> remove = payload.get("remove");
+        policyManagementService.manageCollaborators(id, add, remove);
+        return ResponseEntity.ok().build();
     }
 
     /**

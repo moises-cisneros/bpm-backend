@@ -29,6 +29,9 @@ public class Policy {
     @Id
     private String id;
 
+    @Field("policy_group_id")
+    private String policyGroupId;
+
     private String name;
 
     private String description;
@@ -48,6 +51,9 @@ public class Policy {
 
     @Field("created_at")
     private Instant createdAt;
+
+    @Field("collaboration_metadata")
+    private CollaborationMetadata collaborationMetadata;
 
     @Field("ai_metadata")
     private AiMetadata aiMetadata;

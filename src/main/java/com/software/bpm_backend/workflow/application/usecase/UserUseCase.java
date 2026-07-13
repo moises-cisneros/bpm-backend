@@ -33,12 +33,18 @@ public class UserUseCase {
     private final PasswordEncoder passwordEncoder;
 
     public List<UserDTO> getAllUsers() {
-        return userRepository.findAll().stream().map(this::toDTO).collect(Collectors.toList());
+        return userRepository.findAll().stream()
+                .filter(u -> u.getRole() == com.software.bpm_backend.workflow.domain.model.UserRole.ROLE_ADMIN || 
+                             u.getRole() == com.software.bpm_backend.workflow.domain.model.UserRole.ROLE_FUNCIONARIO)
+                .map(this::toDTO).collect(Collectors.toList());
     }
 
     /** BE-51: Listar solo funcionarios activos (para asignación de tareas). */
     public List<UserDTO> getActiveUsers() {
-        return userRepository.findAllByIsActiveTrue().stream().map(this::toDTO).collect(Collectors.toList());
+        return userRepository.findAllByIsActiveTrue().stream()
+                .filter(u -> u.getRole() == com.software.bpm_backend.workflow.domain.model.UserRole.ROLE_ADMIN || 
+                             u.getRole() == com.software.bpm_backend.workflow.domain.model.UserRole.ROLE_FUNCIONARIO)
+                .map(this::toDTO).collect(Collectors.toList());
     }
 
     /** BE-51: Listar funcionarios activos de un departamento específico (para reasignación). */

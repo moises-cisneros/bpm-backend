@@ -59,7 +59,7 @@ public class SystemUser {
      */
     @Builder.Default
     @Field("is_active")
-    private boolean isActive = true;
+    private Boolean isActive = true;
 
     /**
      * Motivo de desactivación ingresado por el Administrador (BE-50).
@@ -127,5 +127,13 @@ public class SystemUser {
 
         @Field("performed_by")
         private String performedBy;
+    }
+
+    public boolean isActive() {
+        return isActive != null ? isActive : true;
+    }
+
+    public void setActive(boolean active) {
+        this.isActive = active;
     }
 }

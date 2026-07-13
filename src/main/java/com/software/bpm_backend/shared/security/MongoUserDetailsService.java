@@ -38,7 +38,7 @@ public class MongoUserDetailsService implements UserDetailsService {
         }
 
         List<SimpleGrantedAuthority> authorities = user.getRole() != null 
-                ? List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())) 
+                ? List.of(new SimpleGrantedAuthority(user.getRole().name())) 
                 : List.of();
 
         return User.builder()

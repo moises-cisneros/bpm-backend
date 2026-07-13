@@ -120,31 +120,46 @@ public class DatabaseSeeder implements ApplicationRunner {
          * Los IDs se resuelven dinámicamente del mapa — nunca se hardcodean.
          */
         private void seedUsers(Map<String, String> deptIdByName) {
-                // Admin global (sin departamento)
-        insertUser("admin@bpm.com", "admin123", "Administrador", "Global",
-                UserRole.ROLE_ADMIN, null);
+        // 3 Administradores
+        insertUser("admin@bpm.com", "admin123", "Administrador", "Principal",
+                UserRole.ROLE_ADMIN, null, null);
+        insertUser("admin2@bpm.com", "admin123", "Administrador", "Secundario",
+                UserRole.ROLE_ADMIN, null, null);
+        insertUser("admin3@bpm.com", "admin123", "Administrador", "Terciario",
+                UserRole.ROLE_ADMIN, null, null);
 
-        // Funcionarios por departamento — IDs dinámicos del seeder
-        insertUser("medicion@bpm.com", "func123", "Funcionario", "Medición",
-                UserRole.ROLE_FUNCIONARIO, deptIdByName.get("Medición"));
-        insertUser("comercial@bpm.com", "func123", "Funcionario", "Comercial",
-                UserRole.ROLE_FUNCIONARIO, deptIdByName.get("Comercial"));
+        // 6 Funcionarios
+        insertUser("medicion@bpm.com", "func123", "Funcionario", "Medición 1",
+                UserRole.ROLE_FUNCIONARIO, "Medición", deptIdByName);
+        insertUser("medicion2@bpm.com", "func123", "Funcionario", "Medición 2",
+                UserRole.ROLE_FUNCIONARIO, "Medición", deptIdByName);
+        insertUser("comercial@bpm.com", "func123", "Funcionario", "Comercial 1",
+                UserRole.ROLE_FUNCIONARIO, "Comercial", deptIdByName);
+        insertUser("comercial2@bpm.com", "func123", "Funcionario", "Comercial 2",
+                UserRole.ROLE_FUNCIONARIO, "Comercial", deptIdByName);
         insertUser("tecnico@bpm.com", "func123", "Funcionario", "Técnico",
-                UserRole.ROLE_FUNCIONARIO, deptIdByName.get("Técnico"));
+                UserRole.ROLE_FUNCIONARIO, "Técnico", deptIdByName);
         insertUser("administracion@bpm.com", "func123", "Funcionario", "Administración",
-                UserRole.ROLE_FUNCIONARIO, deptIdByName.get("Administración"));
+                UserRole.ROLE_FUNCIONARIO, "Administración", deptIdByName);
 
-        // Cliente
-        insertUser("cliente@bpm.com", "cliente123", "Cliente", "Prueba",
-                UserRole.ROLE_CLIENTE, null);
+        // 3 Clientes
+        insertUser("cliente@bpm.com", "cliente123", "Cliente", "Principal",
+                UserRole.ROLE_CLIENTE, null, null);
+        insertUser("cliente2@bpm.com", "cliente123", "Cliente", "Secundario",
+                UserRole.ROLE_CLIENTE, null, null);
+        insertUser("cliente3@bpm.com", "cliente123", "Cliente", "Terciario",
+                UserRole.ROLE_CLIENTE, null, null);
         }
 
     private void insertUser(String email, String rawPassword, String firstName, String lastName,
-                            UserRole role, String departmentId) {
+                            UserRole role, String departmentName, Map<String, String> deptIdByName) {
         if (!userRepository.existsByEmail(email)) {
             SystemUser.DepartmentRef deptRef = null;
-            if (departmentId != null) {
-                deptRef = SystemUser.DepartmentRef.builder().deptId(departmentId).name("Unknown").build();
+            if (departmentName != null && deptIdByName != null) {
+                String departmentId = deptIdByName.get(departmentName);
+                if (departmentId != null) {
+                    deptRef = SystemUser.DepartmentRef.builder().deptId(departmentId).name(departmentName).build();
+                }
             }
 
             SystemUser user = userRepository.save(
@@ -160,7 +175,23 @@ public class DatabaseSeeder implements ApplicationRunner {
             log.info("[Seeder] Usuario creado: {} | role={} | dept={} (id={})",
                     email, role, deptRef != null ? deptRef.getDeptId() : "N/A", user.getId());
         } else {
-            log.debug("[Seeder] Usuario '{}' ya existe, omitiendo.", email);
+            SystemUser existing = userRepository.findByEmail(email).get();
+            boolean mustUpdate = existing.getRole() == null || existing.getDepartment() == null && departmentName != null;
+            if (mustUpdate) {
+                existing.setRole(role);
+                SystemUser.DepartmentRef deptRef = null;
+                if (departmentName != null && deptIdByName != null) {
+                    String departmentId = deptIdByName.get(departmentName);
+                    if (departmentId != null) {
+                        deptRef = SystemUser.DepartmentRef.builder().deptId(departmentId).name(departmentName).build();
+                    }
+                }
+                existing.setDepartment(deptRef);
+                userRepository.save(existing);
+                log.info("[Seeder] Usuario '{}' actualizado con rol y departamento.", email);
+            } else {
+                log.debug("[Seeder] Usuario '{}' ya existe, omitiendo.", email);
+            }
         }
     }
 
@@ -171,12 +202,24 @@ public class DatabaseSeeder implements ApplicationRunner {
                 }
 
                 com.software.bpm_backend.policy.domain.model.Policy policy = com.software.bpm_backend.policy.domain.model.Policy.builder()
+                        .policyGroupId(java.util.UUID.randomUUID().toString())
                         .name("Política de Inspección Técnica")
                         .description("Flujo estándar de inspección de campo y medición")
                         .version(1)
                         .status(com.software.bpm_backend.policy.domain.model.PolicyStatus.PUBLISHED)
                         .createdBy("admin@bpm.com")
                         .createdAt(java.time.Instant.now())
+                        .collaborationMetadata(
+                                com.software.bpm_backend.policy.domain.model.CollaborationMetadata.builder()
+                                        .originalAuthor(com.software.bpm_backend.policy.domain.model.CollaborationMetadata.AuthorInfo.builder()
+                                                .userId("admin@bpm.com")
+                                                .name("Administrador Global")
+                                                .build())
+                                        .allowedEditors(java.util.List.of("admin@bpm.com"))
+                                        .publishedBy("admin@bpm.com")
+                                        .publishedAt(java.time.Instant.now())
+                                        .build()
+                        )
                         .nodes(java.util.List.of(
                                 com.software.bpm_backend.policy.domain.model.Node.builder()
                                         .id("node-start")

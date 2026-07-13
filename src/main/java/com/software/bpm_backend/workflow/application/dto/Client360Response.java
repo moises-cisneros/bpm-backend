@@ -12,6 +12,8 @@ public class Client360Response {
     private String lastName;
     private String email;
     private String phone;
+    
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private boolean isActive;
     private List<ClientProcessResponse> tramites;
 }

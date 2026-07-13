@@ -49,6 +49,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
 
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
+    private final com.software.bpm_backend.policy.infrastructure.persistence.PolicyRepository policyRepository;
 
     @Override
     public int getOrder() {
@@ -108,9 +109,8 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
         }
 
         // Regla 2: /topic/diagram/{policyId}
-        // Solo ROLE_ADMIN puede suscribirse.
         if (destination.startsWith(DIAGRAM_PREFIX)) {
-            validateDiagramSubscription(auth, destination);
+            validateDiagramSubscription(accessor, auth, destination, DIAGRAM_PREFIX.length());
         }
     }
 
@@ -123,9 +123,9 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
         UsernamePasswordAuthenticationToken auth = resolveAuthentication(accessor, false);
         accessor.setUser(auth);
 
-        // Publicar cambios de diagrama requiere ROLE_ADMIN.
+        // Publicar cambios de diagrama requiere ROLE_ADMIN y estar en allowed_editors.
         if (destination.startsWith(APP_DIAGRAM_PREFIX)) {
-            validateDiagramSubscription(auth, destination);
+            validateDiagramSubscription(accessor, auth, destination, APP_DIAGRAM_PREFIX.length());
         }
     }
 
@@ -244,8 +244,10 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
         log.debug("[STOMP SUBSCRIBE] Suscripción aceptada: {} → {}", auth.getName(), destination);
     }
 
-    private void validateDiagramSubscription(UsernamePasswordAuthenticationToken auth,
-                                             String destination) {
+    private void validateDiagramSubscription(StompHeaderAccessor accessor,
+                                             UsernamePasswordAuthenticationToken auth,
+                                             String destination,
+                                             int prefixLength) {
         boolean isAdmin = auth.getAuthorities().stream()
                 .anyMatch(grantedAuthority ->
                         grantedAuthority.getAuthority().equals("ROLE_ADMIN"));
@@ -254,9 +256,39 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor, Ordered 
             log.warn("[STOMP SUBSCRIBE] Suscripción rechazada a canal de diagrama — '{}' no es ADMIN.",
                     auth.getName());
             throw new IllegalArgumentException(
-                    "WebSocket: solo ROLE_ADMIN puede suscribirse al canal " + destination);
+                    "WebSocket: solo ROLE_ADMIN puede interactuar con el diagrama " + destination);
         }
 
-        log.debug("[STOMP SUBSCRIBE] Admin suscrito al canal diagrama: {}", destination);
+        String policyId = destination.substring(prefixLength);
+
+        // Extract userId from JWT
+        String userId = null;
+        String authHeader = accessor.getFirstNativeHeader(AUTHORIZATION_HEADER);
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            try {
+                String token = authHeader.substring(7);
+                userId = jwtService.extractClaim(
+                        token, claims -> claims.get("userId", String.class));
+            } catch (Exception ex) {
+                log.warn("[STOMP SUBSCRIBE] Error al extraer userId del JWT: {}", ex.getMessage());
+            }
+        }
+
+        if (userId == null) {
+            throw new IllegalArgumentException("WebSocket: Token no contiene userId");
+        }
+
+        com.software.bpm_backend.policy.domain.model.Policy policy = policyRepository.findById(policyId)
+                .orElseThrow(() -> new IllegalArgumentException("Política no encontrada"));
+
+        if (policy.getCollaborationMetadata() == null || 
+            policy.getCollaborationMetadata().getAllowedEditors() == null || 
+            !policy.getCollaborationMetadata().getAllowedEditors().contains(userId)) {
+            
+            log.warn("[STOMP SUBSCRIBE] Suscripción rechazada: usuario '{}' no está en allowedEditors de la política '{}'", userId, policyId);
+            throw new IllegalArgumentException("WebSocket: No eres colaborador de esta política.");
+        }
+
+        log.debug("[STOMP SUBSCRIBE] Admin {} suscrito/enviando a canal diagrama: {}", userId, destination);
     }
 }
