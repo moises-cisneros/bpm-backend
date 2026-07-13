@@ -13,9 +13,12 @@ import java.util.List;
 /**
  * Servicio de auditoría documental inmutable (BE-34, ADR-006).
  *
- * REGLA DE ORO: Solo se puede llamar a log() — nunca delete() ni update() sobre audit logs.
- * La inmutabilidad es garantizada por este servicio al solo exponer métodos de escritura
- * y por el rol MongoDB de la aplicación (sin acceso a deleteOne/updateOne en document_audit_logs).
+ * REGLA DE ORO: Solo se puede llamar a log() — nunca delete() ni update() sobre
+ * audit logs.
+ * La inmutabilidad es garantizada por este servicio al solo exponer métodos de
+ * escritura
+ * y por el rol MongoDB de la aplicación (sin acceso a deleteOne/updateOne en
+ * document_audit_logs).
  */
 @Service
 @RequiredArgsConstructor
@@ -34,12 +37,13 @@ public class AuditLogService {
      * @param nodeId            ID del nodo activo en el momento de la acción
      * @param ipOrigin          IP de origen del request HTTP
      */
+    @SuppressWarnings("null")
     public DocumentAuditLog log(String userId,
-                                 String documentId,
-                                 String processInstanceId,
-                                 AuditAction action,
-                                 String nodeId,
-                                 String ipOrigin) {
+            String documentId,
+            String processInstanceId,
+            AuditAction action,
+            String nodeId,
+            String ipOrigin) {
         DocumentAuditLog entry = DocumentAuditLog.builder()
                 .documentId(documentId)
                 .processInstanceId(processInstanceId)
@@ -60,18 +64,18 @@ public class AuditLogService {
      * Consulta logs de auditoría con filtros combinados (BE-36).
      * Solo accesible por ADMINISTRADOR.
      *
-     * @param documentId        Filtro por documento (nullable)
-     * @param userId            Filtro por usuario (nullable)
-     * @param action            Filtro por tipo de acción (nullable)
-     * @param from              Inicio del rango temporal (nullable)
-     * @param to                Fin del rango temporal (nullable)
+     * @param documentId Filtro por documento (nullable)
+     * @param userId     Filtro por usuario (nullable)
+     * @param action     Filtro por tipo de acción (nullable)
+     * @param from       Inicio del rango temporal (nullable)
+     * @param to         Fin del rango temporal (nullable)
      * @return Lista de logs que cumplen los filtros
      */
     public List<DocumentAuditLog> query(String documentId,
-                                         String userId,
-                                         AuditAction action,
-                                         Instant from,
-                                         Instant to) {
+            String userId,
+            AuditAction action,
+            Instant from,
+            Instant to) {
         // Implementación con filtrado progresivo en memoria para flexibilidad
         // En producción con volumen alto: usar MongoTemplate con Criteria dinámicos
         List<DocumentAuditLog> all;

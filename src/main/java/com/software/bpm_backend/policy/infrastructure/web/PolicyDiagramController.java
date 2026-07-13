@@ -150,6 +150,10 @@ public class PolicyDiagramController {
             persistedActionCount,
             persistedDecisionLoopCount);
 
+        // NOTA: Deshabilitada validación agresiva de jerarquía.
+        // Impedía limpiar manualmente el canvas (eliminar todas las agrupaciones)
+        // porque incomingGroupCount bajaba a 0, causando que los cambios no se guarden.
+        /*
         if (incomingNodeCount > 0
                 && persistedNodeCount > 0
                 && persistedGroupCount > 0
@@ -166,6 +170,7 @@ public class PolicyDiagramController {
                     persistedGroupCount);
             return;
         }
+        */
 
         log.debug("[STOMP DIAGRAM] Update recibido. policyId='{}', actor='{}', sessionId='{}', " +
                 "nodes={}, edges={}, childNodes={}, clearAll={}",

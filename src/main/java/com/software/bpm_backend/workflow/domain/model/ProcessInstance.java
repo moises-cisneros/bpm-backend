@@ -9,14 +9,15 @@ import org.springframework.data.mongodb.core.mapping.Field;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Colección: process_instances
  * Representa un trámite activo iniciado a partir de una política publicada.
- * El historial de tareas (taskRecords) se embebe para evitar N+1 — ARCHITECTURE §1.3.
+ * El historial de tareas (taskRecords) se embebe para evitar N+1 — ARCHITECTURE
+ * §1.3.
  *
- * BE-26: El campo startedBy (email/ID del iniciador) permite validar que un cliente
+ * BE-26: El campo startedBy (email/ID del iniciador) permite validar que un
+ * cliente
  * solo pueda consultar sus propios trámites comparando con el sub del JWT.
  *
  * Regla: @Data PROHIBIDO en @Document. Usar @Getter + @Setter + @Builder.

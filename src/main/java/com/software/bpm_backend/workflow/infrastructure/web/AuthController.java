@@ -13,6 +13,7 @@ import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -31,9 +32,11 @@ import java.util.Map;
  * Controller de autenticación. Endpoint público (no requiere JWT).
  * Permite obtener el JWT para las pruebas del criterio de aceptación.
  *
- * BE-54/55: POST /api/v1/auth/register — registro público exclusivo para CLIENTE.
+ * BE-54/55: POST /api/v1/auth/register — registro público exclusivo para
+ * CLIENTE.
  *
- * CLAUDE.md §4: request y response son DTOs separados — nunca exponer @Document.
+ * CLAUDE.md §4: request y response son DTOs separados — nunca
+ * exponer @Document.
  * AGENTS.md §2.1: inyección por constructor con @RequiredArgsConstructor.
  */
 @RestController
@@ -41,144 +44,148 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AuthController {
 
-    private final AuthenticationManager authenticationManager;
-    private final JwtService jwtService;
-    private final UserRepository userRepository;
-    private final AuthServiceExtended authServiceExtended;
-    private final PasswordEncoder passwordEncoder;
+        private final AuthenticationManager authenticationManager;
+        private final JwtService jwtService;
+        private final UserRepository userRepository;
+        private final AuthServiceExtended authServiceExtended;
+        private final PasswordEncoder passwordEncoder;
 
-    /**
-     * POST /api/v1/auth/login
-     * Autentica con email + password y retorna un JWT.
-     */
-    @PostMapping("/login")
-    public ResponseEntity<Map<String, Object>> login(
-            @Valid @RequestBody LoginRequest request) {
+        /**
+         * POST /api/v1/auth/login
+         * Autentica con email + password y retorna un JWT.
+         */
+        @SuppressWarnings("null")
+        @PreAuthorize("permitAll()")
+        @PostMapping("/login")
+        public ResponseEntity<Map<String, Object>> login(
+                        @Valid @RequestBody LoginRequest request) {
 
-        Authentication auth = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
+                Authentication auth = authenticationManager.authenticate(
+                                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
 
-        String email = auth.getName();
+                String email = auth.getName();
 
-        SystemUser user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado: " + email));
+                SystemUser user = userRepository.findByEmail(email)
+                                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado: " + email));
 
-        // Claims extra embebidos en el JWT para que el filter los pueda leer
-        Map<String, Object> extraClaims = new HashMap<>();
-        List<String> roleNames = user.getRoles().stream().map(Enum::name).toList();
-        extraClaims.put("roles", roleNames);
-        extraClaims.put("fullName", user.getFullName());
-        if (user.getDepartments() != null && !user.getDepartments().isEmpty()) {
-            extraClaims.put("departments", user.getDepartments());
+                // Claims extra embebidos en el JWT para que el filter los pueda leer
+                Map<String, Object> extraClaims = new HashMap<>();
+                List<String> roleNames = user.getRoles().stream().map(Enum::name).toList();
+                extraClaims.put("roles", roleNames);
+                extraClaims.put("fullName", user.getFullName());
+                if (user.getDepartments() != null && !user.getDepartments().isEmpty()) {
+                        extraClaims.put("departments", user.getDepartments());
+                }
+
+                String token = jwtService.generateToken(email, extraClaims);
+
+                // BE-44: Actualizar last_login_at en audit_metadata
+                if (user.getAuditInfo() == null) {
+                        user.setAuditInfo(SystemUser.AuditInfo.builder()
+                                        .createdAt(Instant.now())
+                                        .lastLogin(Instant.now())
+                                        .build());
+                } else {
+                        user.getAuditInfo().setLastLogin(Instant.now());
+                }
+                userRepository.save(user);
+
+                // BE-44: Generar y retornar refresh token
+                String refreshToken = authServiceExtended.createRefreshToken(email);
+
+                return ResponseEntity.ok(Map.of(
+                                "token", token,
+                                "refreshToken", refreshToken,
+                                "email", email,
+                                "roles", roleNames,
+                                "fullName", user.getFullName()));
         }
 
-        String token = jwtService.generateToken(email, extraClaims);
+        /**
+         * POST /api/v1/auth/register (BE-54/55)
+         * Registro público de nuevos clientes. EXCLUSIVO para rol CLIENTE.
+         * Cualquier intento de registrar roles superiores es rechazado con 403.
+         */
+        @PreAuthorize("permitAll()")
+        @PostMapping("/register")
+        public ResponseEntity<Map<String, Object>> register(
+                        @Valid @RequestBody ClientRegisterRequest request) {
 
-        // BE-44: Actualizar last_login_at en audit_metadata
-        if (user.getAuditInfo() == null) {
-            user.setAuditInfo(SystemUser.AuditInfo.builder()
-                    .createdAt(Instant.now())
-                    .lastLogin(Instant.now())
-                    .build());
-        } else {
-            user.getAuditInfo().setLastLogin(Instant.now());
+                // BE-55: Validar email único
+                if (userRepository.existsByEmail(request.getEmail())) {
+                        return ResponseEntity.status(HttpStatus.CONFLICT)
+                                        .body(Map.of(
+                                                        "error", "EMAIL_ALREADY_EXISTS",
+                                                        "message",
+                                                        "El correo '" + request.getEmail() + "' ya está registrado. "
+                                                                        + "Por favor inicie sesión o utilice la opción de recuperar contraseña.",
+                                                        "timestamp", Instant.now().toString()));
+                }
+
+                // BE-54: Crear usuario con rol CLIENTE hardcoded — no se puede escalar a
+                // ADMIN/FUNCIONARIO
+                SystemUser newClient = SystemUser.builder()
+                                .email(request.getEmail())
+                                .password(passwordEncoder.encode(request.getPassword()))
+                                .fullName(request.getFullName())
+                                .roles(List.of(UserRole.ROLE_CLIENTE))
+                                .departments(List.of())
+                                .isActive(true)
+                                .auditInfo(SystemUser.AuditInfo.builder()
+                                                .createdAt(Instant.now())
+                                                .build())
+                                .build();
+
+                userRepository.save(newClient);
+
+                return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
+                                "message", "Cuenta creada exitosamente.",
+                                "email", newClient.getEmail(),
+                                "fullName", newClient.getFullName(),
+                                "role", UserRole.ROLE_CLIENTE.name()));
         }
-        userRepository.save(user);
 
-        // BE-44: Generar y retornar refresh token
-        String refreshToken = authServiceExtended.createRefreshToken(email);
-
-        return ResponseEntity.ok(Map.of(
-                "token", token,
-                "refreshToken", refreshToken,
-                "email", email,
-                "roles", roleNames,
-                "fullName", user.getFullName()
-        ));
-    }
-
-    /**
-     * POST /api/v1/auth/register (BE-54/55)
-     * Registro público de nuevos clientes. EXCLUSIVO para rol CLIENTE.
-     * Cualquier intento de registrar roles superiores es rechazado con 403.
-     */
-    @PostMapping("/register")
-    public ResponseEntity<Map<String, Object>> register(
-            @Valid @RequestBody ClientRegisterRequest request) {
-
-        // BE-55: Validar email único
-        if (userRepository.existsByEmail(request.getEmail())) {
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(Map.of(
-                            "error", "EMAIL_ALREADY_EXISTS",
-                            "message", "El correo '" + request.getEmail() + "' ya está registrado. "
-                                    + "Por favor inicie sesión o utilice la opción de recuperar contraseña.",
-                            "timestamp", Instant.now().toString()
-                    ));
+        /**
+         * POST /api/v1/auth/refresh (BE-45)
+         * Renueva el accessToken utilizando un refreshToken válido.
+         */
+        @PreAuthorize("permitAll()")
+        @PostMapping("/refresh")
+        public ResponseEntity<Map<String, Object>> refresh(
+                        @Valid @RequestBody RefreshRequest request) {
+                Map<String, Object> response = authServiceExtended.refreshToken(request.getRefreshToken());
+                return ResponseEntity.ok(response);
         }
 
-        // BE-54: Crear usuario con rol CLIENTE hardcoded — no se puede escalar a ADMIN/FUNCIONARIO
-        SystemUser newClient = SystemUser.builder()
-                .email(request.getEmail())
-                .password(passwordEncoder.encode(request.getPassword()))
-                .fullName(request.getFullName())
-                .roles(List.of(UserRole.ROLE_CLIENTE))
-                .departments(List.of())
-                .isActive(true)
-                .auditInfo(SystemUser.AuditInfo.builder()
-                        .createdAt(Instant.now())
-                        .build())
-                .build();
+        /**
+         * POST /api/v1/auth/logout (BE-46)
+         * Invalida el refresh token provisto.
+         */
+        @PreAuthorize("permitAll()")
+        @PostMapping("/logout")
+        public ResponseEntity<Void> logout(
+                        @Valid @RequestBody RefreshRequest request) {
+                authServiceExtended.logout(request.getRefreshToken());
+                return ResponseEntity.noContent().build();
+        }
 
-        userRepository.save(newClient);
+        // -------------------------------------------------------------------------
+        // DTOs internos (solo usados en este controller)
+        // -------------------------------------------------------------------------
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
-                "message", "Cuenta creada exitosamente.",
-                "email", newClient.getEmail(),
-                "fullName", newClient.getFullName(),
-                "role", UserRole.ROLE_CLIENTE.name()
-        ));
-    }
+        @Data
+        public static class LoginRequest {
+                @Email
+                @NotBlank
+                private String email;
 
-    /**
-     * POST /api/v1/auth/refresh (BE-45)
-     * Renueva el accessToken utilizando un refreshToken válido.
-     */
-    @PostMapping("/refresh")
-    public ResponseEntity<Map<String, Object>> refresh(
-            @Valid @RequestBody RefreshRequest request) {
-        Map<String, Object> response = authServiceExtended.refreshToken(request.getRefreshToken());
-        return ResponseEntity.ok(response);
-    }
+                @NotBlank
+                private String password;
+        }
 
-    /**
-     * POST /api/v1/auth/logout (BE-46)
-     * Invalida el refresh token provisto.
-     */
-    @PostMapping("/logout")
-    public ResponseEntity<Void> logout(
-            @Valid @RequestBody RefreshRequest request) {
-        authServiceExtended.logout(request.getRefreshToken());
-        return ResponseEntity.noContent().build();
-    }
-
-    // -------------------------------------------------------------------------
-    // DTOs internos (solo usados en este controller)
-    // -------------------------------------------------------------------------
-
-    @Data
-    public static class LoginRequest {
-        @Email
-        @NotBlank
-        private String email;
-
-        @NotBlank
-        private String password;
-    }
-
-    @Data
-    public static class RefreshRequest {
-        @NotBlank
-        private String refreshToken;
-    }
+        @Data
+        public static class RefreshRequest {
+                @NotBlank
+                private String refreshToken;
+        }
 }
